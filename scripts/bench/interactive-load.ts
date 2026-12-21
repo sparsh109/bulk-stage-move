@@ -1,7 +1,8 @@
 /**
  * Interactive latency with and without a concurrent 50K bulk move, same vs. different workspace.
  *   npm run bench:load -- [--api=http://localhost:3000] [--vus=10] [--duration=30] [--profile=full]
- *                         [--phases=1,2,3,4] [--no-reseed] [--out=bench-results/x]
+ *                         [--phases=1,2,3,4] [--no-reseed] [--out=bench-results/x] [--name=interactive-load]
+ *                         [--filter=<json>] [--target=<stage>]   (bulk request of phases 3/4; default = the 50K one)
  *
  * Fixed virtual-user concurrency; each VU iteration = GET /opportunities?stage=<random>&limit=50
  * + PATCH /opportunities/:id/stage on a random opportunity of the workspace (ids preloaded from the DB).
@@ -15,7 +16,19 @@ import { Pool } from 'pg';
 import { STAGES } from '@bulk/shared';
 import { Profile, seed } from '../src/seed';
 import { BulkResult, runBulk } from './bulk-run';
-import { arg, fmt, http, interruptSignal, LARGE_WS, percentile, SMALL_WS_2, sleep, writeOut } from './lib';
+import {
+  arg,
+  bulkRequest,
+  fmt,
+  http,
+  interruptSignal,
+  LARGE_WS,
+  outName,
+  percentile,
+  SMALL_WS_2,
+  sleep,
+  writeOut,
+} from './lib';
 
 dotenv.config({ quiet: true } as dotenv.DotenvConfigOptions);
 
@@ -130,6 +143,7 @@ async function main() {
   const phases = new Set((arg('phases', '1,2,3,4') ?? '').split(',').map(Number));
   const reseed = arg('no-reseed') === undefined;
   const out = arg('out');
+  const body = bulkRequest();
   const dbUrl = process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/bulk';
   const pool = new Pool({ connectionString: dbUrl, max: 2 });
   const signal = interruptSignal(); // Ctrl-C: finish the current phase early and print what we have
@@ -150,7 +164,7 @@ async function main() {
   const record = (r: LoadResult) => {
     results.push(r);
     console.log(`\n${printTable([r])}\n`);
-    writeOut(out, 'interactive-load.json', results);
+    writeOut(out, outName('interactive-load'), results);
   };
 
   if (phases.has(1) || phases.has(2)) await freshDataset();
@@ -179,7 +193,7 @@ async function main() {
     const ids = await idsOf(ws);
     console.log(`phase ${n}: ${label}`);
     // Bulk job on the LARGE workspace in both phases; load on the same or a different workspace.
-    const bulk = runBulk({ api, ws: LARGE_WS, log: () => undefined, signal });
+    const bulk = runBulk({ api, ws: LARGE_WS, body, log: () => undefined, signal });
     await sleep(0);
     const load = await runLoad({ api, ws, ids, vus, durationMs, until: bulk, signal });
     const b = await bulk;

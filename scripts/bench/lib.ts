@@ -10,6 +10,21 @@ export function arg(name: string, def?: string): string | undefined {
   return hit.includes('=') ? hit.slice(hit.indexOf('=') + 1) : 'true';
 }
 
+/**
+ * The bulk request under test: `--filter=<json>` and `--target=<stage>`; default is the 50K benchmark request
+ * (exactly 50,000 items on the full profile).
+ */
+export function bulkRequest(): { filter: Record<string, unknown>; targetStage: string } {
+  const filter = arg('filter');
+  return {
+    filter: filter ? (JSON.parse(filter) as Record<string, unknown>) : { stage: 'qualified', status: 'open' },
+    targetStage: arg('target', 'proposal_sent')!,
+  };
+}
+
+/** Output file name: `--name=<base>` → `<base>.json`, so several runs can share one results folder. */
+export const outName = (def: string): string => `${arg('name', def)}.json`;
+
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export function percentile(sorted: number[], p: number): number {
