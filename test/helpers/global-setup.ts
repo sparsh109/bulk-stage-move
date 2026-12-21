@@ -1,9 +1,7 @@
-import { Client } from 'pg';
+import { migrate } from '../../libs/db/src/migrate';
 import { TEST_DATABASE_URL } from './env';
 
+/** Runs once before all spec files: bring the test database schema up to date. */
 export default async function globalSetup(): Promise<void> {
-  const client = new Client({ connectionString: TEST_DATABASE_URL });
-  await client.connect();
-  await client.query('SELECT 1');
-  await client.end();
+  await migrate(TEST_DATABASE_URL, () => undefined);
 }
