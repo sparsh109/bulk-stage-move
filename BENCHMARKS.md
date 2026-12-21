@@ -11,7 +11,7 @@ From `scripts/bench/hardware.sh` ([hardware.txt](bench-results/20261221T081903Z/
 | | |
 |---|---|
 | Machine | Apple M1, 8 cores, 16 GiB RAM, macOS 26.5.1 |
-| Runtime | Node v26.14.0; api and worker as **host processes** (Docker not available on this machine) |
+| Runtime | Node v26.14.0; api and worker as **host processes** (Docker was not installed when these benchmarks ran; the compose path has since been verified, see README) |
 | Database | PostgreSQL **14.19** (Homebrew), same host, stock config: `shared_buffers=128MB`, `work_mem=4MB`, `max_wal_size=1GB`, `synchronous_commit=on`, `max_connections=100`. No settings were tuned. |
 
 The client, api, worker and Postgres all share the same 8 cores.

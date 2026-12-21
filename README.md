@@ -19,12 +19,39 @@ docker compose up --build
 ```
 
 This starts Postgres, applies migrations, seeds the **small** dataset, then starts `api` (port 3000) and
-`worker`. The `test` service runs the full suite against `bulk_test` and exits with its status.
+`worker`. The `test` service runs the full suite against `bulk_test` and exits with its status. The API and
+worker keep running; check the outcome with `docker compose ps -a` (`test` → `Exited (0)`).
 
 ```bash
 docker compose run --rm test          # re-run the tests
 docker compose up --scale worker=3    # more workers (SKIP LOCKED needs no coordination)
+docker compose down -v                # stop and delete the database volume
 ```
+
+**Host ports.** If 5432 or 3000 are already taken on your machine, set the published ports. Containers
+always talk to each other on `postgres:5432`, so nothing else changes:
+
+| Variable | Default | Publishes |
+|---|---|---|
+| `PG_HOST_PORT` | `5432` | Postgres → `localhost:$PG_HOST_PORT` |
+| `API_HOST_PORT` | `3000` | API → `localhost:$API_HOST_PORT` |
+
+```bash
+PG_HOST_PORT=5433 API_HOST_PORT=3100 docker compose up --build
+```
+
+The `seed` service runs with `--if-empty`. Compose re-runs it every time `api` or `worker` is (re)started,
+for example by `docker compose start worker`, and it never touches existing data.
+
+**Verified** with a clean `docker compose down -v --remove-orphans` followed by
+`PG_HOST_PORT=5433 API_HOST_PORT=3100 docker compose up --build`. Postgres became healthy, `migrate` and
+`seed` exited 0, `api` and `worker` came up, and `test` passed 114/114 with exit 0, then again with
+`docker compose run --rm test`. Also verified against the containers: a curl smoke test (create, move,
+list, submit, identical resubmit → same job with `Idempotent-Replayed: true`, completed);
+`kill-resume.sh --docker` (SIGKILL mid-job → `stalled` → restarted → completed, `verify-job.sql` 12/12);
+and `docker compose stop worker` mid-job (exit code 0, lease released, job completed after restart).
+Machine: Apple M1 (8 cores, 16 GiB), macOS 26.5.1, Colima 0.10.3 (4 CPU / 6 GiB VM), Docker 29.10.2
+client / 29.5.2 engine, Docker Compose 5.8.1.
 
 ## Local without Docker
 
@@ -43,8 +70,12 @@ npm run start:worker     # in another terminal
 ## Seed
 
 ```bash
-npm run seed -- --profile=small --reset   # Large: 20,000 + 5 small workspaces (2,000 … 5,000)
-npm run seed -- --profile=full --reset    # Large: 500,000 + 5 small workspaces (benchmarks)
+npm run seed -- --profile=small --reset     # Large: 20,000 + 5 small workspaces (2,000 … 5,000)
+npm run seed -- --profile=full --reset      # Large: 500,000 + 5 small workspaces (benchmarks)
+npm run seed -- --profile=small --if-empty  # seed only if empty; otherwise exit 0 untouched (used by compose)
+
+# inside compose, e.g. to reset the dev database:
+docker compose run --rm --no-deps seed npm run seed -- --profile=small --reset
 ```
 
 The seed is generated inside Postgres (`generate_series`, `setseed(0.42)`), so values are reproducible.
@@ -199,9 +230,7 @@ pipelines** · opportunity deletion.
 
 ## Environment notes (authoring machine)
 
-- Docker was **not installed** on the machine this was built on. The compose path was checked statically
-  (YAML parsed, dependency chain reviewed) and by running each container command locally
-  (`npm run migrate`, `npm run seed`, `NODE_ENV=production npm test`, `node dist/apps/*/main.js`). It was
-  **not executed end to end** here.
-- Local tests and benchmarks ran on Homebrew **PostgreSQL 14.19**. Everything used (partial unique indexes,
-  `SKIP LOCKED`, `ON CONFLICT`, `gen_random_uuid`) is identical on 16, which compose uses.
+- The compose path was verified end to end on Colima. See *Quick start* for the exact command, results
+  and versions.
+- The non-Docker tests and the benchmarks in BENCHMARKS.md ran against Homebrew **PostgreSQL 14.19** on the
+  host. Compose uses **PostgreSQL 16**, where the same suite passes (114/114).
