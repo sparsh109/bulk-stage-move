@@ -7,7 +7,7 @@ describe('api config', () => {
       PORT: 3000,
       API_DB_POOL_MAX: 20,
       MAX_BULK_SIZE: 50000,
-      SNAPSHOT_STATEMENT_TIMEOUT_MS: 15000,
+      SNAPSHOT_COUNT_TIMEOUT_MS: 15000,
       SHUTDOWN_TIMEOUT_MS: 25000,
       LOG_LEVEL: 'info',
       LOG_PRETTY: false,
@@ -20,9 +20,7 @@ describe('api config', () => {
       MAX_BULK_SIZE: 500000,
     });
     expect(() => loadApiConfig({ MAX_BULK_SIZE: '12abc' })).toThrow(/MAX_BULK_SIZE/);
-    expect(() => loadApiConfig({ SNAPSHOT_STATEMENT_TIMEOUT_MS: '1.5' })).toThrow(
-      /SNAPSHOT_STATEMENT_TIMEOUT_MS/,
-    );
+    expect(() => loadApiConfig({ SNAPSHOT_COUNT_TIMEOUT_MS: '1.5' })).toThrow(/SNAPSHOT_COUNT_TIMEOUT_MS/);
     expect(() => loadApiConfig({ PORT: '0' })).toThrow(/PORT/);
   });
 });

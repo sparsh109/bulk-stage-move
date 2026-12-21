@@ -1,4 +1,9 @@
-import type { BulkJobProgressRow, BulkJobSummaryRow, CanonicalFilter } from '../domains/bulk-job.types';
+import type {
+  BulkJobProgressRow,
+  BulkJobSummaryRow,
+  CanonicalFilter,
+  SnapshotState,
+} from '../domains/bulk-job.types';
 import type { Queryable } from './db';
 
 export interface ClaimedRow {
@@ -8,21 +13,27 @@ export interface ClaimedRow {
   attempt_count: number;
 }
 
+/** Recorded on a job whose snapshot hit MAX_BULK_SIZE (rows moved INTO the filter after submit). */
+export const SNAPSHOT_TRUNCATED = 'snapshot truncated at cap';
+
+const SUMMARY_COLUMNS = 'id, status, total_count, created_at, snapshot_done, matched_at_submit';
+
 /** All SQL on `bulk_jobs` — which is also the work queue. */
 export class BulkJobRepository {
   /**
    * Claim the dedupe slot. No conflict target: any unique violation (uq_active_request) → false.
    * If an identical active job is mid-creation in another transaction, this waits for it to commit or roll
    * back; we then either see the conflict or proceed on our own. Insert this FIRST in the submit
-   * transaction so a concurrent duplicate blocks here instead of building a second snapshot.
+   * transaction so a concurrent duplicate blocks here instead of counting a second time.
+   * snapshot_cutoff = now() = created_at: the transaction's start time, the instant the snapshot refers to.
    */
   async insertIfAbsent(
     db: Queryable,
     j: { id: string; workspaceId: string; requestHash: string; filter: CanonicalFilter; targetStage: string },
   ): Promise<boolean> {
     const r = await db.query(
-      `INSERT INTO bulk_jobs (id, workspace_id, request_hash, filters, target_stage, status)
-       VALUES ($1, $2, $3, $4::jsonb, $5, 'queued')
+      `INSERT INTO bulk_jobs (id, workspace_id, request_hash, filters, target_stage, status, snapshot_cutoff)
+       VALUES ($1, $2, $3, $4::jsonb, $5, 'queued', now())
        ON CONFLICT DO NOTHING
        RETURNING id`,
       [j.id, j.workspaceId, j.requestHash, JSON.stringify(j.filter), j.targetStage],
@@ -30,16 +41,23 @@ export class BulkJobRepository {
     return r.rowCount === 1;
   }
 
-  /** Finalise a freshly snapshotted job. An empty snapshot is born completed (nothing for a worker to do). */
-  async finalizeSnapshot(db: Queryable, id: string, total: number): Promise<BulkJobSummaryRow> {
+  /** Nothing matched at submit: the job is born completed with an empty, finished snapshot. */
+  async completeEmpty(db: Queryable, id: string): Promise<BulkJobSummaryRow> {
     const r = await db.query<BulkJobSummaryRow>(
       `UPDATE bulk_jobs
-       SET total_count  = $2,
-           status       = CASE WHEN $2 = 0 THEN 'completed' ELSE 'queued' END,
-           completed_at = CASE WHEN $2 = 0 THEN now() ELSE NULL END
+       SET status = 'completed', completed_at = now(), total_count = 0, snapshot_done = true, matched_at_submit = 0
        WHERE id = $1
-       RETURNING id, status, total_count, created_at`,
-      [id, total],
+       RETURNING ${SUMMARY_COLUMNS}`,
+      [id],
+    );
+    return r.rows[0];
+  }
+
+  /** Record the bounded count seen at submit (shown as the job size until the snapshot is done). */
+  async setMatchedAtSubmit(db: Queryable, id: string, count: number): Promise<BulkJobSummaryRow> {
+    const r = await db.query<BulkJobSummaryRow>(
+      `UPDATE bulk_jobs SET matched_at_submit = $2 WHERE id = $1 RETURNING ${SUMMARY_COLUMNS}`,
+      [id, count],
     );
     return r.rows[0];
   }
@@ -51,7 +69,7 @@ export class BulkJobRepository {
     hash: string,
   ): Promise<BulkJobSummaryRow | null> {
     const r = await db.query<BulkJobSummaryRow>(
-      `SELECT id, status, total_count, created_at FROM bulk_jobs
+      `SELECT ${SUMMARY_COLUMNS} FROM bulk_jobs
        WHERE workspace_id = $1 AND request_hash = $2 AND status IN ('queued','processing')
        ORDER BY created_at DESC LIMIT 1`,
       [workspaceId, hash],
@@ -97,7 +115,8 @@ export class BulkJobRepository {
            locked_until  = now() + $1::int * interval '1 second',
            attempt_count = attempt_count + 1,
            started_at    = coalesce(started_at, now()),
-           error         = NULL
+           -- a new attempt clears the previous attempt's error, but not the permanent truncation note
+           error         = CASE WHEN error = $2 THEN error ELSE NULL END
        WHERE id = (
          SELECT j.id FROM bulk_jobs j
          WHERE (j.status = 'queued' OR (j.status = 'processing' AND j.locked_until < now()))
@@ -110,7 +129,7 @@ export class BulkJobRepository {
          FOR UPDATE SKIP LOCKED
          LIMIT 1)
        RETURNING id, workspace_id, target_stage, attempt_count`,
-      [leaseSeconds],
+      [leaseSeconds, SNAPSHOT_TRUNCATED],
     );
     return r.rows[0] ?? null;
   }
@@ -171,6 +190,37 @@ export class BulkJobRepository {
       [id, token],
     );
     return r.rowCount === 1;
+  }
+
+  /** Snapshot-phase state; read after the fence in the same transaction (the job row is locked by us). */
+  async snapshotState(db: Queryable, id: string): Promise<SnapshotState> {
+    const r = await db.query<SnapshotState>(
+      `SELECT workspace_id, target_stage, filters, snapshot_cutoff, snapshot_cursor, snapshot_done, total_count
+       FROM bulk_jobs WHERE id = $1`,
+      [id],
+    );
+    return r.rows[0];
+  }
+
+  /**
+   * SNAPSHOT PROGRESS, in the chunk's transaction: the cursor, the item count and the items themselves
+   * commit together, so a crash resumes exactly after the last committed chunk.
+   */
+  async advanceSnapshot(
+    db: Queryable,
+    id: string,
+    a: { cursor: string | null; inserted: number; done: boolean; error: string | null },
+  ): Promise<void> {
+    await db.query(
+      `UPDATE bulk_jobs
+       SET snapshot_cursor  = coalesce($2::uuid, snapshot_cursor),
+           total_count      = total_count + $3,
+           snapshot_done    = $4,
+           error            = coalesce($5, error),
+           last_progress_at = now()
+       WHERE id = $1`,
+      [id, a.cursor, a.inserted, a.done, a.error],
+    );
   }
 
   /** Fenced: record a job-level error only if we still own the job. */

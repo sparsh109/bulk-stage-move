@@ -1,4 +1,4 @@
-import { ClaimedJob, isTransient, Logger, pgCode, sleep } from '@bulk/shared';
+import type { ClaimedJob, Logger } from '@bulk/shared';
 import {
   BulkJobItemRepository,
   BulkJobRepository,
@@ -6,15 +6,13 @@ import {
   withTransaction,
 } from '@bulk/shared/repositories';
 import type { Pool } from 'pg';
-import type { JobClaimService } from './job-claim.service';
+import type { StepLoop } from './step-loop';
 
 export interface BulkMoveConfig {
   BATCH_SIZE: number;
-  BATCH_PAUSE_MS: number;
   LEASE_SECONDS: number;
   BATCH_LOCK_TIMEOUT_MS: number;
   BATCH_STATEMENT_TIMEOUT_MS: number;
-  BATCH_MAX_TRANSIENT_RETRIES: number;
 }
 
 export interface BatchResult {
@@ -40,7 +38,7 @@ export class BulkMoveService {
     private readonly jobs: BulkJobRepository,
     private readonly items: BulkJobItemRepository,
     private readonly opportunities: OpportunityRepository,
-    private readonly claims: JobClaimService,
+    private readonly loop: StepLoop,
     private readonly config: BulkMoveConfig,
     private readonly logger: Logger,
     private readonly hooks: BatchHooks = {},
@@ -63,6 +61,11 @@ export class BulkMoveService {
           // (2) NEXT BATCH from the pending cursor. Nothing left → complete the job.
           const batch = await this.items.nextPending(db, job.id, c.BATCH_SIZE);
           if (batch.length === 0) {
+            // Empty pending set means "done" only once the snapshot is complete (the runner guarantees the
+            // order; this makes a wrong order fail loudly instead of completing a half-snapshotted job).
+            if (!(await this.jobs.snapshotState(db, job.id)).snapshot_done) {
+              throw new Error(`move phase started before the snapshot of job ${job.id} was done`);
+            }
             await this.jobs.complete(db, job.id);
             this.hooks.beforeCommit?.();
             return { outcome: 'completed', moved: 0, skipped: 0 };
@@ -102,70 +105,39 @@ export class BulkMoveService {
   }
 
   /**
-   * Drives one claimed job until it completes, the lease is lost, `signal` aborts (graceful shutdown), or
-   * errors make us hand it back. Never throws for job-level problems: the lease/attempt mechanism (another
-   * claim, up to MAX_ATTEMPTS) is the retry path.
+   * The move phase: batches until the job completes, the lease is lost, `signal` aborts (graceful shutdown),
+   * or errors make us hand it back (StepLoop). Requires a finished snapshot.
    */
   async processJob(job: ClaimedJob, signal?: AbortSignal): Promise<JobOutcome> {
-    const log = this.logger.child({ jobId: job.id, workspaceId: job.workspaceId, token: job.token });
-    let transientFailures = 0;
+    const log = this.logger.child({
+      jobId: job.id,
+      workspaceId: job.workspaceId,
+      token: job.token,
+      phase: 'move',
+    });
     let batch = 0;
-
-    for (;;) {
-      if (signal?.aborted) {
-        await this.release(job, log); // hand back now instead of waiting for lease expiry
-        log.info({ batches: batch }, 'stopped, lease released');
-        return 'stopped';
-      }
-      const started = Date.now();
-      try {
+    const outcome = await this.loop.run(
+      job,
+      log,
+      async () => {
+        const started = Date.now();
         const r = await this.runBatch(job);
-        transientFailures = 0;
-        if (r.outcome === 'lost_lease') {
-          log.info('lost lease');
-          return 'lost_lease';
+        if (r.outcome === 'progress') {
+          batch++;
+          log.info(
+            { batch, moved: r.moved, skipped: r.skipped, ms: Date.now() - started },
+            'batch committed',
+          );
+          return 'progress';
         }
-        if (r.outcome === 'completed') {
-          log.info({ batches: batch }, 'job completed');
-          return 'completed';
-        }
-        batch++;
-        log.info({ batch, moved: r.moved, skipped: r.skipped, ms: Date.now() - started }, 'batch committed');
-        // Pacing: bounded write rate per job, leaves room for interactive traffic.
-        if (this.config.BATCH_PAUSE_MS > 0) await sleep(this.config.BATCH_PAUSE_MS, signal);
-      } catch (e) {
-        if (isTransient(e)) {
-          transientFailures++;
-          const code = pgCode(e) ?? (e as Error).message;
-          log.warn({ sqlstate: code, attempt: transientFailures }, 'transient batch failure');
-          if (transientFailures > this.config.BATCH_MAX_TRANSIENT_RETRIES) {
-            await this.release(job, log); // another claim continues (attempt_count++)
-            return 'gave_up';
-          }
-          // Exponential back-off with jitter, capped at 5 s.
-          await sleep(Math.min(100 * 2 ** transientFailures, 5000) + Math.floor(Math.random() * 100), signal);
-          continue;
-        }
-        const message = e instanceof Error ? e.message : String(e);
-        log.error({ err: e }, 'batch failed');
-        try {
-          await this.jobs.recordError(this.pool, job.id, job.token, message); // fenced
-        } catch {
-          /* best effort */
-        }
-        await this.release(job, log); // re-claimed up to MAX_ATTEMPTS, then failed by the claim
-        return 'error';
-      }
+        return r.outcome === 'completed' ? 'done' : 'lost_lease';
+      },
+      signal,
+    );
+    if (outcome === 'done') {
+      log.info({ batches: batch }, 'job completed');
+      return 'completed';
     }
-  }
-
-  private async release(job: ClaimedJob, log: Logger): Promise<void> {
-    try {
-      await this.claims.release(job);
-      log.info('lease released');
-    } catch (err) {
-      // DB unreachable: the lease simply expires on its own (<= LEASE_SECONDS).
-      log.warn({ err }, 'release lease failed');
-    }
+    return outcome;
   }
 }

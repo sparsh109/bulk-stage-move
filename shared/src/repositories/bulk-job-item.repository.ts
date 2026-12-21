@@ -1,29 +1,20 @@
-import type { BulkJobItemRow, CanonicalFilter } from '../domains/bulk-job.types';
+import type { BulkJobItemRow, SnapshotCandidate } from '../domains/bulk-job.types';
 import type { Queryable } from './db';
-import { buildFilterSql } from './filter-sql';
 
-/** All SQL on `bulk_job_items` — the snapshot, whose `pending` status is the resume cursor. */
+/** All SQL on `bulk_job_items` — the snapshot, whose `pending` status is the move phase's resume cursor. */
 export class BulkJobItemRepository {
   /**
-   * Snapshot in ONE statement: a single consistent read of the matching set; nothing streams through Node
-   * and no row locks are taken on opportunities. Rows already in the target stage are excluded.
-   * LIMIT `limit` (cap + 1) lets the caller detect "too broad" without counting the whole match.
-   * Returns the number of items inserted.
+   * Insert one snapshot chunk. ON CONFLICT (job_id, opportunity_id) DO NOTHING makes a replayed chunk
+   * harmless. Returns the number of items actually inserted.
    */
-  async insertSnapshotFromFilter(
-    db: Queryable,
-    s: { jobId: string; workspaceId: string; targetStage: string; filter: CanonicalFilter; limit: number },
-  ): Promise<number> {
-    const where = buildFilterSql(s.filter, 5);
+  async insertSnapshotChunk(db: Queryable, jobId: string, rows: SnapshotCandidate[]): Promise<number> {
+    if (rows.length === 0) return 0;
     const r = await db.query(
       `INSERT INTO bulk_job_items (job_id, opportunity_id, from_stage, expected_version)
-       SELECT $1, o.id, o.stage, o.version
-       FROM opportunities o
-       WHERE o.workspace_id = $2
-         AND o.stage <> $3
-         ${where.sql}
-       LIMIT $4::int`,
-      [s.jobId, s.workspaceId, s.targetStage, s.limit, ...where.params],
+       SELECT $1, x.id, x.stage, x.version
+       FROM unnest($2::uuid[], $3::text[], $4::bigint[]) AS x(id, stage, version)
+       ON CONFLICT (job_id, opportunity_id) DO NOTHING`,
+      [jobId, rows.map((x) => x.id), rows.map((x) => x.stage), rows.map((x) => x.version)],
     );
     return r.rowCount ?? 0;
   }

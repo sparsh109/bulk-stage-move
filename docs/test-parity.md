@@ -3,7 +3,7 @@
 Every test of the v1 suite mapped to its new file and name. The v1 list was saved from tag `v1-nest` before the port (`npm test -- --listTests` plus `--verbose`) and compared with a `--verbose` run of this branch.
 
 - v1 baseline: **114** tests in 15 files, all passing.
-- v2: **159** tests, all passing: every baseline test below plus **45** new ones.
+- v2: **179** tests, all passing: every baseline test below plus **65** new ones.
 - Deleted without a replacement: **none**. Renames are explained in the Notes column.
 
 What changed in how tests run (the behaviour under test did not change):
@@ -47,9 +47,9 @@ What changed in how tests run (the behaviour under test did not change):
 | `test/job-runner.spec.ts` | stopping() releases the lease between batches | `worker/test/integration/job-runner.spec.ts` | an aborted signal releases the lease between batches | the `stopping()` callback became the `AbortSignal` the runner honours |
 | `test/job-runner.spec.ts` | a non-transient error is recorded on the job and the lease released | `worker/test/integration/job-runner.spec.ts` | same |  |
 | `test/job-runner.spec.ts` | lost lease ends the loop without writing | `worker/test/integration/job-runner.spec.ts` | same |  |
-| `test/concurrent-edit.spec.ts` | opportunities moved manually after the snapshot are skipped, keep the manual stage | `worker/test/integration/concurrent-edit.spec.ts` | same |  |
-| `test/concurrent-edit.spec.ts` | manual moves fired while the job runs always win; bulk never lands after a manual move | `worker/test/integration/concurrent-edit.spec.ts` | same |  |
-| `test/idempotency.spec.ts` | creates a queued job with Location header and a snapshot of exactly the matching rows | `api/test/integration/idempotency.spec.ts` | same |  |
+| `test/concurrent-edit.spec.ts` | opportunities moved manually after the snapshot are skipped, keep the manual stage | `worker/test/integration/concurrent-edit.spec.ts` | same | §9: "after the snapshot" now means after the snapshot phase ran, so the test runs that phase before the manual moves |
+| `test/concurrent-edit.spec.ts` | manual moves fired while the job runs always win; bulk never lands after a manual move | `worker/test/integration/concurrent-edit.spec.ts` | same | runs the snapshot phase first, then races the move phase as before |
+| `test/idempotency.spec.ts` | creates a queued job with Location header and a snapshot of exactly the matching rows | `api/test/integration/idempotency.spec.ts` | creates a queued job with Location header; the snapshot phase captures exactly the matching rows | intentionally replaced (§9): submit no longer inserts items; the same rows are asserted after the snapshot phase |
 | `test/idempotency.spec.ts` | applies owner, value-range (inclusive) and created-range (from inclusive, to exclusive) predicates | `api/test/integration/idempotency.spec.ts` | same |  |
 | `test/idempotency.spec.ts` | excludes opportunities already in the target stage | `api/test/integration/idempotency.spec.ts` | same |  |
 | `test/idempotency.spec.ts` | empty snapshot → job created directly as completed with totalCount 0 | `api/test/integration/idempotency.spec.ts` | same |  |
@@ -98,12 +98,12 @@ What changed in how tests run (the behaviour under test did not change):
 | `test/foundation.spec.ts` | unknown id, non-uuid id, or another workspace's opportunity → 404 and nothing changes | `api/test/integration/foundation.spec.ts` | same |  |
 | `test/foundation.spec.ts` | lists one stage with keyset pagination, scoped to the workspace | `api/test/integration/foundation.spec.ts` | same |  |
 | `test/foundation.spec.ts` | defaults limit to 50 and validates stage / limit | `api/test/integration/foundation.spec.ts` | same |  |
-| `test/progress.spec.ts` | queued → running with committed counts → completed | `api/test/integration/progress.spec.ts` | same |  |
+| `test/progress.spec.ts` | queued → running with committed counts → completed | `api/test/integration/progress.spec.ts` | queued → snapshotting → moving with committed counts → completed | §9: adds the snapshotting/moving phases; `remainingCount` is null until the snapshot is done |
 | `test/progress.spec.ts` | waiting: queued behind another running job of the same workspace (blockedByJobId) | `api/test/integration/progress.spec.ts` | same |  |
 | `test/progress.spec.ts` | stalled: processing with an expired lease (worker died) | `api/test/integration/progress.spec.ts` | same |  |
 | `test/progress.spec.ts` | failed: shows the error | `api/test/integration/progress.spec.ts` | same |  |
 | `test/progress.spec.ts` | another workspace's job, an unknown id, or a non-uuid → 404 BULK_JOB_NOT_FOUND | `api/test/integration/progress.spec.ts` | same |  |
-| `test/overlap.spec.ts` | overlapping date ranges: each overlapping opportunity gets exactly one bulk transition | `worker/test/integration/overlap.spec.ts` | same |  |
+| `test/overlap.spec.ts` | overlapping date ranges: each overlapping opportunity gets exactly one bulk transition | `worker/test/integration/overlap.spec.ts` | same | §9: job 2 snapshots after job 1 ran, so the overlap is no longer matched (total 400, skipped 0 instead of 600/200); the asserted property (one bulk transition per row) is unchanged |
 | `test/fencing.spec.ts` | a stale owner (token 1) writes nothing after the job was re-claimed (token 2) | `worker/test/integration/fencing.spec.ts` | same |  |
 | `test/fencing.spec.ts` | every batch renews the lease (heartbeat) | `worker/test/integration/fencing.spec.ts` | same |  |
 | `test/fencing.spec.ts` | a completed or failed job cannot be written to, even with the right token | `worker/test/integration/fencing.spec.ts` | same |  |
@@ -139,6 +139,18 @@ What changed in how tests run (the behaviour under test did not change):
 
 - parses profile and flags, rejects contradictions
 
+**`worker/test/integration/snapshot.spec.ts`**
+
+- SIGKILL inside chunk 3 leaves exactly 2 committed chunks; a new owner resumes from the cursor
+- cutoff: opportunities created after submission are never snapshotted or moved
+- edit-before-read: a record moved out of the filter before its chunk is read is not snapshotted
+- cap: rows moved INTO the filter after submit are truncated at MAX_BULK_SIZE; the note survives a re-claim
+- a stale owner cannot write a snapshot chunk (fenced)
+
+**`api/test/integration/idempotency.spec.ts`**
+
+- submit is O(1) in the job size: 202 with the count seen at submit, and no items inserted
+
 **`shared/test/db.spec.ts`**
 
 - commits on success and rolls back on throw
@@ -152,6 +164,18 @@ What changed in how tests run (the behaviour under test did not change):
 - emits numbered parameters only, in canonical order
 - empty filter → no predicates
 
+**`worker/test/integration/shutdown.spec.ts`**
+
+- SIGTERM mid-batch: the batch commits, the lease is released, exit 0; the job completes later
+
+**`api/test/integration/shutdown.spec.ts`**
+
+- drains in-flight requests, answers 503 meanwhile, then ends the pool and exits 0
+
+**`scripts/test/signals.spec.ts`**
+
+- seed: SIGTERM mid-run → rollback, nothing changed, exit 143 with a log line
+
 **`api/test/integration/http.spec.ts`**
 
 - GET /healthz → 200 ok without a workspace header
@@ -164,11 +188,35 @@ What changed in how tests run (the behaviour under test did not change):
 - validation errors summarise the zod issues as `path: message` and include details
 - unexpected error → 500 INTERNAL_ERROR with a generic message (no SQL, no stack)
 
+**`api/test/unit/lifecycle.spec.ts`**
+
+- clean drain: close → closeIdle, pool ended, exit 0
+- waits for in-flight requests, then exits 0
+- timeout: a drain that never finishes → closeAllConnections and exit code 1
+- is idempotent: a repeated signal reuses the same shutdown
+- fatal trigger → exit 1 even when the drain is clean
+- shutdown middleware: once shutting down, new requests get 503 SERVICE_UNAVAILABLE with Retry-After and Connection: close
+
 **`shared/test/repositories.spec.ts`**
 
 - insertIfAbsent dedupes active requests by hash
 - fence renews the lease only for the current token
 - guardedBulkMove moves only unchanged versions and writes their transitions
+
+**`worker/test/unit/lifecycle.spec.ts`**
+
+- aborts the runner, waits for it, ends the pool, exit 0
+- slots that never finish → exit 1 after SHUTDOWN_TIMEOUT_MS, pool not awaited
+- is idempotent and a fatal trigger exits 1
+
+**`worker/test/unit/config.spec.ts`**
+
+- applies documented defaults
+- CRASH_AFTER_BATCHES is parsed when set
+
+**`api/test/unit/config.spec.ts`**
+
+- parses integers strictly
 
 **`shared/test/utils.spec.ts`**
 
@@ -180,11 +228,6 @@ What changed in how tests run (the behaviour under test did not change):
 **`scripts/test/smoke.spec.ts`**
 
 - scripts: reaches the test database
-
-**`worker/test/unit/config.spec.ts`**
-
-- applies documented defaults
-- CRASH_AFTER_BATCHES is parsed when set
 
 **`shared/test/domains.spec.ts`**
 
@@ -202,10 +245,8 @@ What changed in how tests run (the behaviour under test did not change):
 - rejects {}
 - moneyToCents compares exactly
 
-**`api/test/unit/config.spec.ts`**
-
-- parses integers strictly
-
 **`api/test/unit/bulk-job.health.spec.ts`**
 
 - is null before start or with no elapsed time, else rounded to 0.1
+- phase is snapshotting/moving only while processing
+- size is the count seen at submit until the snapshot is done, then the snapshot total

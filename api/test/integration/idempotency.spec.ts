@@ -6,16 +6,20 @@
  *  - The index covers ACTIVE jobs only: after completion the same request legitimately creates a new job.
  *  - Canonicalisation: the same filter written differently dedupes.
  *  - Snapshot cap: a filter wider than MAX_BULK_SIZE is rejected with 422 and leaves no job behind.
+ *  - Submit is O(1) in the job size: it inserts the job row and a bounded count, never the items; the
+ *    snapshot (items) is taken by the worker's snapshot phase (driven here by the job driver).
  */
 import type { Express } from 'express';
 import request from 'supertest';
 import {
+  claimNext,
   closeTestPool,
   createWorkspace,
   insertOpportunities,
   OWNER_A,
   OWNER_B,
   resetDb,
+  runSnapshot,
   testPool,
 } from '@bulk/shared/fixtures';
 import { buildTestApp } from '../helpers/app';
@@ -43,8 +47,35 @@ const count = async (sql: string, params: unknown[] = []) =>
 
 const BODY = { filter: { stage: 'qualified', status: 'open' }, targetStage: 'proposal_sent' };
 
+/** Claims the (only) queued job and runs its snapshot phase, as a worker would. */
+const snapshot = async () => {
+  const job = await claimNext();
+  expect(job).not.toBeNull();
+  expect(await runSnapshot(job!)).toBe('done');
+};
+const itemCount = (jobId: string) =>
+  count(`SELECT count(*)::int AS n FROM bulk_job_items WHERE job_id = $1`, [jobId]);
+
 describe('POST /bulk-jobs — creation and snapshot', () => {
-  it('creates a queued job with Location header and a snapshot of exactly the matching rows', async () => {
+  it('submit is O(1) in the job size: 202 with the count seen at submit, and no items inserted', async () => {
+    const ws = await createWorkspace();
+    await insertOpportunities(ws, 300, { stage: 'qualified' });
+    const r = await submit(ws, BODY);
+    expect(r.status).toBe(202);
+    expect(r.body.totalCount).toBe(300);
+    expect(await itemCount(r.body.jobId)).toBe(0);
+    const job = await testPool().query(`SELECT * FROM bulk_jobs WHERE id = $1`, [r.body.jobId]);
+    expect(job.rows[0]).toMatchObject({
+      status: 'queued',
+      total_count: 0,
+      matched_at_submit: 300,
+      snapshot_done: false,
+      snapshot_cursor: null,
+    });
+    expect(job.rows[0].snapshot_cutoff).toEqual(job.rows[0].created_at);
+  });
+
+  it('creates a queued job with Location header; the snapshot phase captures exactly the matching rows', async () => {
     const ws = await createWorkspace();
     const other = await createWorkspace();
     const ids = await insertOpportunities(ws, 150, { stage: 'qualified' });
@@ -64,6 +95,7 @@ describe('POST /bulk-jobs — creation and snapshot', () => {
     expect(r.headers.location).toBe(`/bulk-jobs/${r.body.jobId}`);
     expect(r.headers['idempotent-replayed']).toBeUndefined();
 
+    await snapshot();
     const items = await testPool().query(
       `SELECT opportunity_id, from_stage, expected_version, status FROM bulk_job_items WHERE job_id = $1`,
       [r.body.jobId],
@@ -75,11 +107,13 @@ describe('POST /bulk-jobs — creation and snapshot', () => {
     const job = await testPool().query(`SELECT * FROM bulk_jobs WHERE id = $1`, [r.body.jobId]);
     expect(job.rows[0]).toMatchObject({
       workspace_id: ws,
-      status: 'queued',
+      status: 'processing',
       total_count: 150,
+      matched_at_submit: 150,
+      snapshot_done: true,
       target_stage: 'proposal_sent',
       filters: { stage: 'qualified', status: 'open' },
-      attempt_count: 0,
+      attempt_count: 1,
     });
   });
 
@@ -111,6 +145,7 @@ describe('POST /bulk-jobs — creation and snapshot', () => {
     });
     expect(r.status).toBe(202);
     expect(r.body.totalCount).toBe(5);
+    await snapshot();
     const items = await testPool().query(`SELECT opportunity_id FROM bulk_job_items WHERE job_id = $1`, [
       r.body.jobId,
     ]);
@@ -149,6 +184,7 @@ describe('POST /bulk-jobs — idempotency', () => {
     expect(rs.filter((r) => r.body.replayed === false)).toHaveLength(1);
     expect(rs.every((r) => r.body.totalCount === 500)).toBe(true);
     expect(await count(`SELECT count(*)::int AS n FROM bulk_jobs`)).toBe(1);
+    await snapshot();
     expect(await count(`SELECT count(*)::int AS n FROM bulk_job_items`)).toBe(500);
     expect(await count(`SELECT count(DISTINCT opportunity_id)::int AS n FROM bulk_job_items`)).toBe(500);
   });

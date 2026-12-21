@@ -10,6 +10,8 @@ import { loadWorkerConfig, WorkerConfig } from './config/env';
 import { BulkMoveJobRunner } from './jobs/bulk-move.jobs';
 import { WorkerLifecycle } from './lifecycle';
 import { BatchHooks, BulkMoveService } from './services/bulk-move.service';
+import { SnapshotHooks, SnapshotService } from './services/snapshot.service';
+import { StepLoop } from './services/step-loop';
 import { JobClaimService } from './services/job-claim.service';
 import { createCrashHook } from './utils/crash-hook';
 
@@ -17,25 +19,29 @@ export interface WorkerDeps {
   config: WorkerConfig;
   logger: Logger;
   pool: Pool;
-  hooks?: BatchHooks;
+  hooks?: { batch?: BatchHooks; snapshot?: SnapshotHooks };
 }
 
 /** Composition root: the only place the worker's classes are instantiated (tests reuse it). */
-export function createWorker({ config, logger, pool, hooks }: WorkerDeps) {
+export function createWorker({ config, logger, pool, hooks = {} }: WorkerDeps) {
   const jobs = new BulkJobRepository();
+  const items = new BulkJobItemRepository();
+  const opportunities = new OpportunityRepository();
   const claims = new JobClaimService(pool, jobs, config, logger.child({ component: 'claim' }));
-  const moves = new BulkMoveService(
+  const loop = new StepLoop(pool, jobs, claims, config);
+  const snapshot = new SnapshotService(
     pool,
     jobs,
-    new BulkJobItemRepository(),
-    new OpportunityRepository(),
-    claims,
+    items,
+    opportunities,
+    loop,
     config,
     logger,
-    hooks,
+    hooks.snapshot,
   );
-  const runner = new BulkMoveJobRunner(claims, moves, config, logger);
-  return { claims, moves, runner };
+  const moves = new BulkMoveService(pool, jobs, items, opportunities, loop, config, logger, hooks.batch);
+  const runner = new BulkMoveJobRunner(claims, snapshot, moves, config, logger);
+  return { claims, snapshot, moves, runner };
 }
 
 function main(): void {
@@ -54,7 +60,12 @@ function main(): void {
     applicationName: 'bulk-worker',
     onIdleError: (err) => logger.warn({ err }, 'idle database client error'),
   });
-  const hooks = { beforeCommit: createCrashHook(config.CRASH_AFTER_BATCHES, logger) };
+  const hooks = {
+    batch: { beforeCommit: createCrashHook(config.CRASH_AFTER_BATCHES, logger, 'batch') },
+    snapshot: {
+      beforeCommit: createCrashHook(config.CRASH_DURING_SNAPSHOT_AFTER_CHUNKS, logger, 'snapshot chunk'),
+    },
+  };
   const { runner } = createWorker({ config, logger, pool, hooks });
   const lifecycle = new WorkerLifecycle({ runner, pool, logger, config, exit: (code) => process.exit(code) });
   lifecycle.start();

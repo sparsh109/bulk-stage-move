@@ -37,8 +37,14 @@ const schema = z
     BATCH_STATEMENT_TIMEOUT_MS: int(10000, 1),
     BATCH_MAX_TRANSIENT_RETRIES: int(10, 0),
     SHUTDOWN_TIMEOUT_MS: int(25000, 1),
+    /** Opportunities read per snapshot chunk (one transaction each). */
+    SNAPSHOT_CHUNK_SIZE: int(2000, 1),
+    /** The snapshot never grows past this, even if rows moved into the filter after submit. */
+    MAX_BULK_SIZE: int(50000, 1),
     /** Test only: SIGKILL the worker mid-transaction of batch N+1. */
     CRASH_AFTER_BATCHES: optionalInt,
+    /** Test only: SIGKILL the worker mid-transaction of snapshot chunk N+1. */
+    CRASH_DURING_SNAPSHOT_AFTER_CHUNKS: optionalInt,
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
     LOG_PRETTY: z
       .enum(['true', 'false'])

@@ -1,8 +1,9 @@
 /**
  * Proves: two bulk jobs with overlapping filters (different hashes, both accepted) never double-move a
- * record. The second job's snapshot captured the pre-move version; the first job's move bumped it, so the
- * version guard makes the second job skip the overlap. Same rule that protects manual edits.
- * Remove the version guard and the overlap would get two bulk transitions.
+ * record. One job runs per workspace at a time and each job snapshots when it starts, so the second job's
+ * snapshot is read after the first job moved the overlap into the target stage — those rows no longer match
+ * (`stage <> target`) and are not even snapshotted. (Rows changed after their chunk was read are caught by
+ * the version guard instead: concurrent-edit.spec.)
  */
 import type { Express } from 'express';
 import request from 'supertest';
@@ -54,7 +55,8 @@ it('overlapping date ranges: each overlapping opportunity gets exactly one bulk 
   }
 
   expect(await jobRow(j1.body.jobId)).toMatchObject({ moved_count: 500, skipped_count: 0 });
-  expect(await jobRow(j2.body.jobId)).toMatchObject({ moved_count: 400, skipped_count: 200 });
+  // Submit counted 600 for job 2; by the time its snapshot ran, the overlap had already moved.
+  expect(await jobRow(j2.body.jobId)).toMatchObject({ total_count: 400, moved_count: 400, skipped_count: 0 });
 
   const perOpp = await pool.query(
     `SELECT opportunity_id, count(*)::int AS n FROM opportunity_transitions

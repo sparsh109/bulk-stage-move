@@ -1,6 +1,5 @@
 import { createLogger, Logger } from '@bulk/shared';
 import {
-  BulkJobItemRepository,
   BulkJobRepository,
   createPool,
   OpportunityRepository,
@@ -42,7 +41,7 @@ export function createApi({ config, logger, pool, exit = (code) => process.exit(
   const bulkJobService = new BulkJobService(
     pool,
     new BulkJobRepository(),
-    new BulkJobItemRepository(),
+    new OpportunityRepository(),
     config,
     logger.child({ component: 'bulk-job-service' }),
   );

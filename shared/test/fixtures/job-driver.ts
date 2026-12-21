@@ -24,6 +24,42 @@ export async function claimNext(leaseSeconds = 2): Promise<ClaimedJob | null> {
     : null;
 }
 
+/**
+ * Runs the whole snapshot phase of a claimed job (fenced chunks, keyset cursor), like the worker's
+ * SnapshotService but without pacing or a size cap.
+ */
+export async function runSnapshot(
+  job: ClaimedJob,
+  chunkSize = 1000,
+  leaseSeconds = 2,
+): Promise<'done' | 'lost_lease'> {
+  for (;;) {
+    const r = await withTransaction(testPool(), async (db) => {
+      if (!(await jobs.fence(db, job.id, job.token, leaseSeconds))) return 'lost_lease' as const;
+      const st = await jobs.snapshotState(db, job.id);
+      if (st.snapshot_done) return 'done' as const;
+      const rows = await opportunities.nextSnapshotChunk(db, {
+        workspaceId: st.workspace_id,
+        targetStage: st.target_stage,
+        filter: st.filters,
+        cutoff: st.snapshot_cutoff,
+        cursor: st.snapshot_cursor,
+        limit: chunkSize,
+      });
+      const inserted = await items.insertSnapshotChunk(db, job.id, rows);
+      const done = rows.length < chunkSize;
+      await jobs.advanceSnapshot(db, job.id, {
+        cursor: rows.at(-1)?.id ?? null,
+        inserted,
+        done,
+        error: null,
+      });
+      return done ? ('done' as const) : ('more' as const);
+    });
+    if (r !== 'more') return r;
+  }
+}
+
 export async function runOneBatch(
   job: ClaimedJob,
   batchSize = 100,

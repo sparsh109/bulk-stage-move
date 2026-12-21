@@ -14,6 +14,7 @@ import {
   resetDb,
   runJobToCompletion,
   runOneBatch,
+  runSnapshot,
   testPool,
 } from '@bulk/shared/fixtures';
 import { buildTestApp } from '../helpers/app';
@@ -36,7 +37,7 @@ const submit = async (ws: string, filter: object, targetStage = 'proposal_sent')
 };
 
 describe('GET /bulk-jobs/:id', () => {
-  it('queued → running with committed counts → completed', async () => {
+  it('queued → snapshotting → moving with committed counts → completed', async () => {
     const ws = await createWorkspace();
     await insertOpportunities(ws, 250, { stage: 'qualified' });
     const id = await submit(ws, { stage: 'qualified', status: 'open' });
@@ -48,12 +49,15 @@ describe('GET /bulk-jobs/:id', () => {
       workspaceId: ws,
       status: 'queued',
       health: 'queued',
+      phase: null,
       targetStage: 'proposal_sent',
       filter: { stage: 'qualified', status: 'open' },
-      totalCount: 250,
+      totalCount: 250, // the count seen at submit, until the snapshot is done
+      matchedAtSubmit: 250,
+      snapshottedCount: 0,
       movedCount: 0,
       skippedCount: 0,
-      remainingCount: 250,
+      remainingCount: null, // total not final while the snapshot is pending
       attemptCount: 0,
       itemsPerSecond: null,
       createdAt: expect.stringMatching(/Z$/),
@@ -66,6 +70,20 @@ describe('GET /bulk-jobs/:id', () => {
     });
 
     const owner = await claimNext();
+    expect((await get(ws, id)).body).toMatchObject({
+      status: 'processing',
+      health: 'running',
+      phase: 'snapshotting',
+      snapshottedCount: 0,
+      remainingCount: null,
+    });
+    await runSnapshot(owner!);
+    expect((await get(ws, id)).body).toMatchObject({
+      phase: 'moving',
+      totalCount: 250,
+      snapshottedCount: 250,
+      remainingCount: 250,
+    });
     await pool().query(
       `UPDATE opportunities SET version = version + 1 WHERE id IN (
       SELECT opportunity_id FROM bulk_job_items WHERE job_id = $1 ORDER BY opportunity_id LIMIT 3)`,
@@ -76,6 +94,7 @@ describe('GET /bulk-jobs/:id', () => {
     expect(r.body).toMatchObject({
       status: 'processing',
       health: 'running',
+      phase: 'moving',
       movedCount: 97,
       skippedCount: 3,
       remainingCount: 150,
@@ -91,6 +110,7 @@ describe('GET /bulk-jobs/:id', () => {
     expect(done.body).toMatchObject({
       status: 'completed',
       health: 'completed',
+      phase: null,
       movedCount: 247,
       skippedCount: 3,
       remainingCount: 0,

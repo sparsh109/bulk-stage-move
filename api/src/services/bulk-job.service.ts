@@ -10,14 +10,21 @@ import {
   ServiceUnavailableError,
   Stage,
 } from '@bulk/shared';
-import { BulkJobItemRepository, BulkJobRepository, withTransaction } from '@bulk/shared/repositories';
+import { BulkJobRepository, OpportunityRepository, withTransaction } from '@bulk/shared/repositories';
 import type { Pool } from 'pg';
-import { deriveHealth, itemsPerSecond, JobHealth } from '../domains/bulk-job.health';
+import {
+  derivePhase,
+  deriveHealth,
+  itemsPerSecond,
+  JobHealth,
+  JobPhase,
+  jobSize,
+} from '../domains/bulk-job.health';
 import type { BulkFilterInput } from '../schemas/bulk-job.schemas';
 
 export interface BulkJobServiceConfig {
   MAX_BULK_SIZE: number;
-  SNAPSHOT_STATEMENT_TIMEOUT_MS: number;
+  SNAPSHOT_COUNT_TIMEOUT_MS: number;
 }
 
 export interface SubmitResult {
@@ -33,12 +40,18 @@ export interface BulkJobProgress {
   workspaceId: string;
   status: string;
   health: JobHealth;
+  /** snapshotting / moving while processing; null otherwise. */
+  phase: JobPhase;
   targetStage: string;
   filter: CanonicalFilter;
+  /** Final once the snapshot is done; until then the count seen at submit. */
   totalCount: number;
+  matchedAtSubmit: number | null;
+  snapshottedCount: number;
   movedCount: number;
   skippedCount: number;
-  remainingCount: number;
+  /** null while the snapshot is not done (the total is not final yet). */
+  remainingCount: number | null;
   attemptCount: number;
   itemsPerSecond: number | null;
   createdAt: string;
@@ -55,7 +68,7 @@ type TryCreate = { kind: 'created'; result: SubmitResult } | { kind: 'conflict' 
 const toResult = (j: BulkJobSummaryRow, replayed: boolean): SubmitResult => ({
   jobId: j.id,
   status: j.status,
-  totalCount: j.total_count,
+  totalCount: jobSize(j),
   createdAt: j.created_at.toISOString(),
   replayed,
 });
@@ -65,7 +78,7 @@ export class BulkJobService {
   constructor(
     private readonly pool: Pool,
     private readonly jobs: BulkJobRepository,
-    private readonly items: BulkJobItemRepository,
+    private readonly opportunities: OpportunityRepository,
     private readonly config: BulkJobServiceConfig,
     private readonly logger: Logger,
   ) {}
@@ -135,12 +148,15 @@ export class BulkJobService {
       workspaceId: j.workspace_id,
       status: j.status,
       health,
+      phase: derivePhase(j.status, j.snapshot_done),
       targetStage: j.target_stage,
       filter: j.filters,
-      totalCount: j.total_count,
+      totalCount: jobSize(j),
+      matchedAtSubmit: j.matched_at_submit,
+      snapshottedCount: j.total_count,
       movedCount: j.moved_count,
       skippedCount: j.skipped_count,
-      remainingCount: j.total_count - processed,
+      remainingCount: j.snapshot_done ? j.total_count - processed : null,
       attemptCount: j.attempt_count,
       itemsPerSecond: itemsPerSecond(processed, j.started_at, j.completed_at ?? j.db_now),
       createdAt: j.created_at.toISOString(),
@@ -154,10 +170,10 @@ export class BulkJobService {
   }
 
   /**
-   * One transaction; the job row is inserted FIRST so a concurrent identical submit blocks on
-   * uq_active_request (and then sees a conflict) instead of building a second snapshot.
-   * Too broad → FilterTooBroadError is thrown inside the transaction, so the job row and the partial
-   * snapshot roll back together and nothing is left behind.
+   * One transaction, O(1) in the job size (spec §9.2): the job row is inserted FIRST so a concurrent identical
+   * submit blocks on uq_active_request (and then sees a conflict) instead of counting a second time. The
+   * items are NOT written here: the worker's snapshot phase captures them in chunks.
+   * Too broad → FilterTooBroadError is thrown inside the transaction, so the job row rolls back with it.
    */
   private async tryCreate(
     workspaceId: string,
@@ -178,19 +194,22 @@ export class BulkJobService {
           targetStage,
         });
         if (!inserted) return { kind: 'conflict' }; // nothing was written; COMMIT is a no-op
-        // LIMIT cap+1 detects "too broad" without counting the whole match.
-        const total = await this.items.insertSnapshotFromFilter(db, {
-          jobId: id,
+        // Bounded count (LIMIT cap+1): detects "too broad" without counting or materialising the whole match.
+        const matched = await this.opportunities.countForSnapshot(db, {
           workspaceId,
           targetStage,
           filter,
           limit: cap + 1,
         });
-        if (total > cap) throw new FilterTooBroadError(cap);
-        return { kind: 'created', result: toResult(await this.jobs.finalizeSnapshot(db, id, total), false) };
+        if (matched > cap) throw new FilterTooBroadError(cap);
+        const row =
+          matched === 0
+            ? await this.jobs.completeEmpty(db, id) // nothing to do: born completed
+            : await this.jobs.setMatchedAtSubmit(db, id, matched);
+        return { kind: 'created', result: toResult(row, false) };
       },
-      // Bounds the snapshot so a pathological filter cannot hold a connection indefinitely.
-      { statementTimeoutMs: this.config.SNAPSHOT_STATEMENT_TIMEOUT_MS },
+      // Bounds the count so a pathological filter cannot hold a connection indefinitely.
+      { statementTimeoutMs: this.config.SNAPSHOT_COUNT_TIMEOUT_MS },
     );
   }
 }

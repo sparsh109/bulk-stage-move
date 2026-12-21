@@ -44,12 +44,15 @@ export function workerServices(cfg: WorkerConfig = workerCfg(), logger: Logger =
   return createWorker({ config: cfg, logger, pool: testPool() });
 }
 
-/** Drives a claimed job with runBatch until it completes (or the lease is lost). */
+/** Drives a claimed job: snapshot phase (if needed), then runBatch until it completes (or the lease is lost). */
 export async function runToCompletion(
   job: ClaimedJob,
   cfg: WorkerConfig = workerCfg(),
 ): Promise<'completed' | 'lost_lease'> {
-  const { moves } = workerServices(cfg);
+  const { moves, snapshot } = workerServices(cfg);
+  const s = await snapshot.run(job);
+  if (s === 'lost_lease') return s;
+  if (s !== 'done') throw new Error(`runToCompletion: snapshot ended with ${s}`);
   for (let i = 0; i < 100_000; i++) {
     const r = await moves.runBatch(job);
     if (r.outcome !== 'progress') return r.outcome;

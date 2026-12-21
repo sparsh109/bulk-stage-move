@@ -1,4 +1,6 @@
+import type { CanonicalFilter, SnapshotCandidate } from '../domains/bulk-job.types';
 import type { NewOpportunity, OpportunityRow } from '../domains/opportunity.types';
+import { buildFilterSql } from './filter-sql';
 import type { Queryable } from './db';
 
 /**
@@ -102,5 +104,55 @@ export class OpportunityRepository {
       [m.ids, m.fromStages, m.expectedVersions, m.targetStage, m.workspaceId, m.jobId],
     );
     return r.rows.map((x) => x.id);
+  }
+
+  /**
+   * SUBMIT-TIME COUNT, bounded: at most `limit` (cap + 1) rows are visited, so the submit request costs
+   * O(cap) index reads at worst and never materialises the set. Same predicates as the snapshot read:
+   * not already in the target stage, the filter, and existing at submission (created_at <= now()).
+   */
+  async countForSnapshot(
+    db: Queryable,
+    q: { workspaceId: string; targetStage: string; filter: CanonicalFilter; limit: number },
+  ): Promise<number> {
+    const where = buildFilterSql(q.filter, 4);
+    const r = await db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM (
+         SELECT 1 FROM opportunities o
+         WHERE o.workspace_id = $1 AND o.stage <> $2 ${where.sql} AND o.created_at <= now()
+         LIMIT $3::int) s`,
+      [q.workspaceId, q.targetStage, q.limit, ...where.params],
+    );
+    return r.rows[0].n;
+  }
+
+  /**
+   * NEXT SNAPSHOT CHUNK: keyset scan in id order (ix_opp_ws_id) after the cursor, only rows that existed at
+   * submission (created_at <= cutoff) and match the filter NOW. Each row's version is captured here; a
+   * later edit makes the move phase skip it (version guard). No row locks are taken.
+   */
+  async nextSnapshotChunk(
+    db: Queryable,
+    q: {
+      workspaceId: string;
+      targetStage: string;
+      filter: CanonicalFilter;
+      cutoff: Date;
+      cursor: string | null;
+      limit: number;
+    },
+  ): Promise<SnapshotCandidate[]> {
+    const where = buildFilterSql(q.filter, 6);
+    const r = await db.query<SnapshotCandidate>(
+      `SELECT o.id, o.stage, o.version
+       FROM opportunities o
+       WHERE o.workspace_id = $1 AND o.stage <> $2 ${where.sql}
+         AND o.created_at <= $3
+         AND ($4::uuid IS NULL OR o.id > $4::uuid)
+       ORDER BY o.id
+       LIMIT $5::int`,
+      [q.workspaceId, q.targetStage, q.cutoff, q.cursor, q.limit, ...where.params],
+    );
+    return r.rows;
   }
 }

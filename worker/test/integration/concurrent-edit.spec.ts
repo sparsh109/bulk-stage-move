@@ -1,9 +1,10 @@
 /**
  * Proves: manual edits are never overwritten by a bulk job (version guard), deterministically and under
  * real interleaving with concurrent manual moves.
- * The bulk UPDATE only touches rows with `version = expected_version` captured at snapshot time; a manual
- * move bumps version, so the bulk job records `skipped_conflict` instead. Remove the version predicate and
- * the job would silently revert the user's manual move to the bulk target stage.
+ * The bulk UPDATE only touches rows with `version = expected_version` captured when the row's snapshot chunk
+ * was read; a manual move after that bumps version, so the bulk job records `skipped_conflict` instead.
+ * Remove the version predicate and the job would silently revert the user's manual move to the bulk target
+ * stage. (An edit BEFORE the chunk is read is covered in snapshot.spec: the row is evaluated as edited.)
  */
 import type { Express } from 'express';
 import request from 'supertest';
@@ -42,10 +43,13 @@ describe('concurrent edits — deterministic', () => {
     expect(job.status).toBe(202);
     const jobId = job.body.jobId;
 
+    const { claims, snapshot } = workerServices();
+    const claimed = await claims.claim();
+    expect(await snapshot.run(claimed!)).toBe('done'); // versions captured here
+
     const edited = ids.slice(500, 510);
     for (const id of edited) expect((await manualMove(ws, id, 'negotiation')).status).toBe(200);
 
-    const claimed = await workerServices().claims.claim();
     expect(await runToCompletion(claimed!, workerCfg())).toBe('completed');
 
     const j = await jobRow(jobId);
@@ -79,8 +83,9 @@ describe('concurrent edits — race', () => {
     const jobId = job.body.jobId as string;
     const cfg = workerCfg({ BATCH_SIZE: 50 });
 
-    const { claims, moves } = workerServices(cfg);
+    const { claims, moves, snapshot } = workerServices(cfg);
     const claimed = await claims.claim();
+    expect(await snapshot.run(claimed!)).toBe('done');
     let done = false;
     const run = moves.processJob(claimed!).finally(() => {
       done = true;

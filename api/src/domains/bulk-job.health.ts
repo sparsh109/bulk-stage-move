@@ -33,3 +33,20 @@ export function itemsPerSecond(processed: number, startedAt: Date | null, end: D
   const seconds = (end.getTime() - startedAt.getTime()) / 1000;
   return seconds > 0 ? Math.round((processed / seconds) * 10) / 10 : null;
 }
+
+export type JobPhase = 'snapshotting' | 'moving' | null;
+
+/** Which phase a processing job is in; null when it is not processing. */
+export function derivePhase(status: string, snapshotDone: boolean): JobPhase {
+  if (status !== 'processing') return null;
+  return snapshotDone ? 'moving' : 'snapshotting';
+}
+
+/** The job size to show: final once the snapshot is done, the count seen at submit until then. */
+export function jobSize(j: {
+  snapshot_done: boolean;
+  total_count: number;
+  matched_at_submit: number | null;
+}): number {
+  return j.snapshot_done ? j.total_count : (j.matched_at_submit ?? j.total_count);
+}

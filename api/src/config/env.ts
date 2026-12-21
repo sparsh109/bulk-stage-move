@@ -22,7 +22,7 @@ const schema = z.object({
   PORT: int(3000, 1),
   API_DB_POOL_MAX: int(20, 1),
   MAX_BULK_SIZE: int(50000, 1),
-  SNAPSHOT_STATEMENT_TIMEOUT_MS: int(15000, 1),
+  SNAPSHOT_COUNT_TIMEOUT_MS: int(15000, 1),
   SHUTDOWN_TIMEOUT_MS: int(25000, 1),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   LOG_PRETTY: z

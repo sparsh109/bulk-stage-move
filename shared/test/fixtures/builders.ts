@@ -26,7 +26,8 @@ export async function insertOpportunities(
 ): Promise<string[]> {
   const r = await testPool().query<{ id: string }>(
     `INSERT INTO opportunities (workspace_id, name, value, status, owner_id, stage, created_at, updated_at)
-     SELECT $1, 'opp ' || g, $2::numeric, $3, $4::uuid, $5, $6::timestamptz, $6::timestamptz
+     SELECT $1, 'opp ' || g, $2::numeric, $3, $4::uuid, $5,
+            coalesce($6::timestamptz, now()), coalesce($6::timestamptz, now())
      FROM generate_series(1, $7::int) g
      RETURNING id`,
     [
@@ -35,7 +36,7 @@ export async function insertOpportunities(
       seed.status ?? 'open',
       seed.ownerId ?? OWNER_A,
       seed.stage ?? 'qualified',
-      seed.createdAt ?? new Date().toISOString(),
+      seed.createdAt ?? null, // default: database time, comparable with a job's snapshot_cutoff
       n,
     ],
   );
@@ -43,8 +44,8 @@ export async function insertOpportunities(
 }
 
 /**
- * Inserts a queued job directly with a snapshot of the given opportunity ids (as submit would),
- * bypassing HTTP. `createdAt` lets tests control claim order.
+ * Inserts a queued job directly, with its snapshot already taken (items for the given opportunity ids,
+ * snapshot_done = true), bypassing HTTP and the snapshot phase. `createdAt` lets tests control claim order.
  */
 export async function insertJob(
   workspaceId: string,
@@ -54,8 +55,10 @@ export async function insertJob(
   const id = randomUUID();
   const pool = testPool();
   await pool.query(
-    `INSERT INTO bulk_jobs (id, workspace_id, request_hash, filters, target_stage, status, total_count, created_at)
-     VALUES ($1, $2, $3, '{}'::jsonb, $4, 'queued', $5, coalesce($6::timestamptz, now()))`,
+    `INSERT INTO bulk_jobs (id, workspace_id, request_hash, filters, target_stage, status, total_count, created_at,
+                            snapshot_cutoff, snapshot_done, matched_at_submit)
+     VALUES ($1, $2, $3, '{}'::jsonb, $4, 'queued', $5, coalesce($6::timestamptz, now()),
+             coalesce($6::timestamptz, now()), true, $5)`,
     [
       id,
       workspaceId,
