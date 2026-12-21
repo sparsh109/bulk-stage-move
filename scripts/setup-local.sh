@@ -67,3 +67,24 @@ for db in "$(env_value DATABASE_URL)" "$(env_value TEST_DATABASE_URL)"; do
   db_answers "$db" || { echo "database not reachable: $db" >&2; exit 1; }
 done
 echo "databases reachable"
+
+# ── 4. Migrate the app database (the test DB is migrated by Jest global setup) ──
+say "Migrating"
+npm run --silent migrate
+
+# ── 5. Seed the small dataset ───────────────────────────────────────────────
+say "Seeding (small profile)"
+npm run --silent seed -- --profile=small --reset
+
+# ── 6. Next steps ───────────────────────────────────────────────────────────
+cat <<'EOF2'
+
+Ready. Next:
+  npm test                          # full suite against bulk_test
+  npm run build
+  npm run start:api                 # http://localhost:3000
+  npm run start:worker              # in another terminal
+
+  curl -s 'localhost:3000/opportunities?stage=qualified&limit=2' \
+       -H 'X-Workspace-Id: 11111111-1111-4111-8111-111111111111'
+EOF2
