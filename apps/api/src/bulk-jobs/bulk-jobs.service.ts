@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { PG_POOL } from '@app/db/pool';
 import { APP_CONFIG, AppConfig } from '@app/domain/config';
+import { deriveHealth } from '@app/domain/job-health';
 import { ApiError } from '../common/api-error';
 import { CanonicalFilter, canonicalizeFilter, requestHash } from './canonicalize';
 import { CreateBulkJobDto } from './dto/create-bulk-job.dto';
@@ -18,6 +19,7 @@ export interface SubmitResult {
 
 type TryCreate = { kind: 'created'; result: SubmitResult } | { kind: 'conflict' } | { kind: 'tooBroad' };
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const invalid = (message: string) => new ApiError(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', message);
 const cents = (m: string) => BigInt(m.replace('.', '')); // canonical money always has exactly 2 decimals
 
@@ -71,6 +73,59 @@ export class BulkJobsService {
     }
     // Practically unreachable: needs an identical job to finish inside each of 3 tiny windows.
     throw new ApiError(HttpStatus.SERVICE_UNAVAILABLE, 'RETRY_LATER', 'Please retry the request');
+  }
+
+  /** Progress of one job, as committed. 404 if it does not exist in this workspace. */
+  async getProgress(workspaceId: string, id: string) {
+    const notFound = new ApiError(HttpStatus.NOT_FOUND, 'BULK_JOB_NOT_FOUND', 'Bulk job not found');
+    if (!UUID_RE.test(id)) throw notFound;
+    // One query: the job, DB time (health never uses the API clock), and the job blocking it, if any.
+    // blocked_by mirrors the claim predicate: a queued job is blocked by ANY processing job of its
+    // workspace (live or stalled); for a processing job only a live one would matter (cannot exist).
+    const r = await this.pool.query(
+      `SELECT j.*, now() AS db_now,
+         (SELECT a.id FROM bulk_jobs a
+          WHERE a.workspace_id = j.workspace_id AND a.id <> j.id
+            AND a.status = 'processing'
+            AND (j.status = 'queued' OR a.locked_until > now())
+          LIMIT 1) AS blocked_by
+       FROM bulk_jobs j
+       WHERE j.id = $1 AND j.workspace_id = $2`,
+      [id, workspaceId],
+    );
+    if (r.rowCount === 0) throw notFound;
+    const j = r.rows[0];
+    const health = deriveHealth({
+      status: j.status,
+      lockedUntil: j.locked_until,
+      dbNow: j.db_now,
+      blockedBy: j.blocked_by,
+    });
+    const processed = j.moved_count + j.skipped_count;
+    const end: Date = j.completed_at ?? j.db_now;
+    const seconds = j.started_at ? (end.getTime() - j.started_at.getTime()) / 1000 : 0;
+    const iso = (d: Date | null) => (d ? d.toISOString() : null);
+    return {
+      jobId: j.id,
+      workspaceId: j.workspace_id,
+      status: j.status,
+      health,
+      targetStage: j.target_stage,
+      filter: j.filters,
+      totalCount: j.total_count,
+      movedCount: j.moved_count,
+      skippedCount: j.skipped_count,
+      remainingCount: j.total_count - processed,
+      attemptCount: j.attempt_count,
+      itemsPerSecond: j.started_at && seconds > 0 ? Math.round((processed / seconds) * 10) / 10 : null,
+      createdAt: iso(j.created_at),
+      startedAt: iso(j.started_at),
+      lastProgressAt: iso(j.last_progress_at),
+      leaseExpiresAt: j.status === 'processing' ? iso(j.locked_until) : null,
+      completedAt: iso(j.completed_at),
+      blockedByJobId: health === 'waiting' ? j.blocked_by : null,
+      error: j.error,
+    };
   }
 
   private validateAndCanonicalize(dto: CreateBulkJobDto): CanonicalFilter {

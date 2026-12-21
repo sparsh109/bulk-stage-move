@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { WorkspaceId } from '../common/workspace.decorator';
 import { BulkJobsService } from './bulk-jobs.service';
@@ -20,5 +20,10 @@ export class BulkJobsController {
     if (result.replayed) res.setHeader('Idempotent-Replayed', 'true');
     else res.setHeader('Location', `/bulk-jobs/${result.jobId}`);
     return result;
+  }
+
+  @Get(':id')
+  progress(@WorkspaceId() ws: string, @Param('id') id: string) {
+    return this.service.getProgress(ws, id);
   }
 }

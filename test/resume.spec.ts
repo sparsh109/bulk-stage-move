@@ -77,6 +77,13 @@ describe('crash mid-transaction and resume', () => {
 
     // Nobody renews the lease → it expires (this is what the progress endpoint reports as `stalled`).
     await waitFor(async () => (await jobRow(jobId)).locked_until < new Date(), 5000);
+    const progress = await request(app.getHttpServer()).get(`/bulk-jobs/${jobId}`).set('X-Workspace-Id', ws);
+    expect(progress.body).toMatchObject({
+      status: 'processing',
+      health: 'stalled',
+      movedCount: 300,
+      remainingCount: 1700,
+    });
 
     // A new owner re-claims (token 2) and resumes from the pending cursor.
     const cfg = workerCfg();
