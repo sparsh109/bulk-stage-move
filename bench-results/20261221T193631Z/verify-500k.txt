@@ -1,0 +1,16 @@
+                check_name                 | expected  |  actual   | ok 
+-------------------------------------------+-----------+-----------+----
+ job exists and is completed               | completed | completed | t
+ items not in a terminal state             | 0         | 0         | t
+ total_count = number of snapshot items    | 485000    | 485000    | t
+ moved_count + skipped_count = total_count | 485000    | 485000    | t
+ moved_count = items with status moved     | 485000    | 485000    | t
+ skipped_count = items skipped_conflict    | 0         | 0         | t
+ bulk transitions for job = moved_count    | 485000    | 485000    | t
+ moved items without exactly 1 transition  | 0         | 0         | t
+ moved items with wrong from/to stage      | 0         | 0         | t
+ skipped items with a transition           | 0         | 0         | t
+ transitions for opps outside the snapshot | 0         | 0         | t
+ duplicate (bulk_job_id, opportunity_id)   | 0         | 0         | t
+(12 rows)
+

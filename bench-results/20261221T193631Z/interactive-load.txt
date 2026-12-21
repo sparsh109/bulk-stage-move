@@ -1,0 +1,41 @@
+
+> bulk-stage-move@1.0.0 bench:load
+> tsx scripts/bench/interactive-load.ts --api=http://localhost:3100 --profile=full --vus=10 --duration=30 --out=bench-results/20261221T193631Z
+
+re-seeding (full) so the bulk source set is exact…
+phase 1: baseline, large workspace
+
+phase                                  | reqs  | err | rps    | p50 ms | p95 ms | p99 ms | max ms
+-------------------------------------------------------------------------------------------------
+1 baseline · large ws                  | 139643 |   0 | 4654.8 |    2.0 |    3.5 |    4.9 |   51.4
+
+phase 2: baseline, small workspace 2
+
+phase                                  | reqs  | err | rps    | p50 ms | p95 ms | p99 ms | max ms
+-------------------------------------------------------------------------------------------------
+2 baseline · small ws 2                | 140612 |   0 | 4686.9 |    2.0 |    3.5 |    5.0 |   27.1
+
+re-seeding (full) so the bulk source set is exact…
+phase 3: 3 during bulk · large ws (same)
+   bulk: 49555 moved, 361 skipped in 12.7s (4185.1 items/s)
+
+phase                                  | reqs  | err | rps    | p50 ms | p95 ms | p99 ms | max ms
+-------------------------------------------------------------------------------------------------
+3 during bulk · large ws (same)        | 53923 |   0 | 4241.0 |    2.1 |    4.4 |    6.8 |   66.9
+
+re-seeding (full) so the bulk source set is exact…
+phase 4: 4 during bulk · small ws 2 (different)
+   bulk: 50000 moved, 0 skipped in 12.6s (4277.9 items/s)
+
+phase                                  | reqs  | err | rps    | p50 ms | p95 ms | p99 ms | max ms
+-------------------------------------------------------------------------------------------------
+4 during bulk · small ws 2 (different) | 54758 |   0 | 4336.9 |    2.1 |    3.9 |    5.7 |   58.1
+
+
+SUMMARY
+phase                                  | reqs  | err | rps    | p50 ms | p95 ms | p99 ms | max ms
+-------------------------------------------------------------------------------------------------
+1 baseline · large ws                  | 139643 |   0 | 4654.8 |    2.0 |    3.5 |    4.9 |   51.4
+2 baseline · small ws 2                | 140612 |   0 | 4686.9 |    2.0 |    3.5 |    5.0 |   27.1
+3 during bulk · large ws (same)        | 53923 |   0 | 4241.0 |    2.1 |    4.4 |    6.8 |   66.9
+4 during bulk · small ws 2 (different) | 54758 |   0 | 4336.9 |    2.1 |    3.9 |    5.7 |   58.1

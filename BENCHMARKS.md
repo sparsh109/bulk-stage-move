@@ -1,146 +1,180 @@
 # Benchmarks
 
-Every number below is copied from the raw outputs in
-[`bench-results/20261221T081903Z/`](bench-results/20261221T081903Z/) (`*.txt`, `*.json`, worker logs).
-All runs are single runs on one laptop, so read them as orders of magnitude, not SLAs.
+Two sets of raw outputs, both kept:
 
-## Hardware
+- **v2 (Express, worker-side snapshot)** — [`bench-results/20261221T193631Z/`](bench-results/20261221T193631Z/)
+- **v1 (NestJS, snapshot inside the submit request)** — [`bench-results/20261221T081903Z/`](bench-results/20261221T081903Z/)
 
-From `scripts/bench/hardware.sh` ([hardware.txt](bench-results/20261221T081903Z/hardware.txt)):
+Every number below is copied from those files (`*.txt`, `*.json`, worker logs). All runs are single runs on
+one laptop, so read them as orders of magnitude, not SLAs.
+
+## Hardware and setup
+
+From `scripts/bench/hardware.sh` ([hardware.txt](bench-results/20261221T193631Z/hardware.txt)); identical
+for v1 and v2:
 
 | | |
 |---|---|
 | Machine | Apple M1, 8 cores, 16 GiB RAM, macOS 26.5.1 |
-| Runtime | Node v26.14.0; api and worker as **host processes** (Docker was not installed when these benchmarks ran; the compose path has since been verified, see README) |
+| Runtime | Node v26.14.0; api and worker as **host processes** (the compose path is verified separately, see README) |
 | Database | PostgreSQL **14.19** (Homebrew), same host, stock config: `shared_buffers=128MB`, `work_mem=4MB`, `max_wal_size=1GB`, `synchronous_commit=on`, `max_connections=100`. No settings were tuned. |
 
-The client, api, worker and Postgres all share the same 8 cores.
+The client, api, worker and Postgres all share the same 8 cores. Port 3100 was used because another local
+service held port 3000.
 
-## Dataset
+**Discarded runs.** The first v2 kill-and-resume runs overlapped a system sleep (the laptop idle-slept on
+battery), which made their timings meaningless. They were deleted and re-run at 03:06–03:08 local time under
+`caffeinate`. `pmset -g log` shows no sleep or wake event between the start of those re-runs and the end of
+the last benchmark (03:14). The 50K bulk and interactive-load runs (01:06–01:09) finished before the sleep.
 
-Full profile: `npm run seed -- --profile=full --reset` took 9.4 s
-([seed.txt](bench-results/20261221T081903Z/seed.txt)).
+## Dataset and config
 
-| Large workspace (500,000) | rows | | | rows |
-|---|---:|---|---|---:|
-| new_lead | 90,000 | | proposal_sent | 45,000 |
-| contacted | 70,000 | | negotiation | 30,000 |
-| **qualified** (all `open`) | **50,000** | | contract_sent | 20,000 |
-| demo_scheduled | 40,000 | | verbal_commit | 15,000 |
-| needs_analysis | 35,000 | | closed_won | 40,000 |
-| closed_lost | 50,000 | | on_hold | 15,000 |
+Full profile: `npm run seed -- --profile=full --reset` took 11.3 s ([seed.txt](bench-results/20261221T193631Z/seed.txt)).
+The Large workspace has 500,000 rows; `stage=qualified, status=open` is exactly 50,000 of them. There are also
+5 small workspaces (2,000 … 5,000 rows). The DB is re-seeded before each bulk run.
 
-There are also 5 small workspaces with 2,000 / 2,500 / 3,000 / 4,000 / 5,000 rows. The bulk request is
-always `{ filter: { stage: "qualified", status: "open" }, targetStage: "proposal_sent" }`, which is
-exactly 50,000 items. The DB is re-seeded before each bulk run.
+- **50K request:** `{ filter: { stage: "qualified", status: "open" }, targetStage: "proposal_sent" }`.
+- **"500K" request:** `{ filter: { createdFrom: "2000-01-01T00:00:00Z" }, targetStage: "on_hold" }`. That is
+  the whole Large workspace minus its 15,000 `on_hold` rows (already in the target stage), so **485,000 items**.
+  The api and worker ran with `MAX_BULK_SIZE=500000`.
 
-## Config
+All other values are defaults: `BATCH_SIZE=500`, `BATCH_PAUSE_MS=50`, `SNAPSHOT_CHUNK_SIZE=2000` (v2),
+`WORKER_CONCURRENCY=4` (1 worker process), `LEASE_SECONDS=30`, `POLL_INTERVAL_MS=1000`,
+`BATCH_LOCK_TIMEOUT_MS=2000`, `BATCH_STATEMENT_TIMEOUT_MS=10000`, `API_DB_POOL_MAX=20`, `WORKER_DB_POOL_MAX=5`.
 
-All values are defaults: `BATCH_SIZE=500`, `BATCH_PAUSE_MS=50`, `WORKER_CONCURRENCY=4` (1 worker process),
-`LEASE_SECONDS=30`, `POLL_INTERVAL_MS=1000`, `BATCH_LOCK_TIMEOUT_MS=2000`,
-`BATCH_STATEMENT_TIMEOUT_MS=10000`, `API_DB_POOL_MAX=20`, `WORKER_DB_POOL_MAX=5`.
+## 1. Bulk move of 50,000: v1 vs v2
 
-## 1. Bulk move of 50,000
+From [bulk-run.json](bench-results/20261221T193631Z/bulk-run.json) and the step timings in
+[worker.log](bench-results/20261221T193631Z/worker.log) (v1: [bulk-run.json](bench-results/20261221T081903Z/bulk-run.json)):
 
-From [bulk-run.txt](bench-results/20261221T081903Z/bulk-run.txt) and `bulk-run.json`:
+| Metric | v1 (NestJS) | v2 (Express) |
+|---|---:|---:|
+| **Submit latency** | **538 ms** (incl. 50K-row snapshot insert) | **103 ms** (job insert + bounded count, no items) |
+| Queue wait (created → claimed; worker polls every 1 s) | 992 ms | 795 ms |
+| Snapshot | inside the request | in the worker: 25 chunks of 2,000, 2.3 s first → last chunk (chunk p50 42 ms) |
+| Time to first moved item (client poll every 500 ms) | 1,556 ms | 3,672 ms (moves start after the snapshot) |
+| Move phase (first → last batch) | 10.0 s | 10.0 s |
+| Processing window (`startedAt` → `completedAt`) | 10.0 s | 12.5 s (snapshot + moves) |
+| **Total wall clock** (submit → `completed` observed) | **11.2 s** | **13.8 s** |
+| Throughput over the processing window | 5,000 items/s | 3,995 items/s (≈ 5,000 items/s in the move phase) |
+| Batch transaction time p50 / p95 / p99 / max | 46 / 66 / 84 / 173 ms | 50 / 59 / 66 / 79 ms |
+| Final counts | 50,000 moved · 0 skipped | 50,000 moved · 0 skipped · `verify-job.sql` 12/12 ([verify-50k.txt](bench-results/20261221T193631Z/verify-50k.txt)) |
 
-| Metric | Value |
-|---|---|
-| Submit latency (validation, dedupe insert, 50K-row snapshot, commit) | **538 ms** |
-| Queue wait (created → claimed; worker polls every 1 s) | 992 ms |
-| Time to first visible progress (client poll every 500 ms) | 1,556 ms |
-| Processing window (`startedAt` → `completedAt`) | 10.0 s |
-| **Total wall clock** (submit → `completed` observed) | **11.2 s** |
-| **Sustained throughput** | **5,000 items/s** |
-| Final counts | 50,000 moved · 0 skipped · 1 attempt |
+The two v2 bulk runs during the load phases match: 12.7 s and 12.6 s wall clock (4,185 and 4,278 items/s).
 
-The two bulk runs during the load phases match this: 5,034 and 5,085 items/s, with 10.6–11.6 s wall clock.
+## 2. Interactive latency during a 50K run
 
-Per-batch transaction time across 300 batches of 500 ([worker.log](bench-results/20261221T081903Z/worker.log)):
-p50 **46 ms**, p95 66 ms, p99 84 ms, max 173 ms. There were zero transient failures (`lock_timeout`) in any run.
+From [interactive-load.txt](bench-results/20261221T193631Z/interactive-load.txt) and `interactive-load.json`.
+10 virtual users, each iteration = `GET /opportunities?stage=<random>&limit=50` + `PATCH
+/opportunities/:id/stage` on a random opportunity. Baselines ran 30 s; phases 3 and 4 ran for the bulk job's
+duration (12.7 s, 12.6 s). The bulk job always runs on the **large** workspace.
 
-## 2. Interactive latency during the bulk run
-
-From [interactive-load.txt](bench-results/20261221T081903Z/interactive-load.txt) and `interactive-load.json`.
-Load was 10 virtual users, each iteration = `GET /opportunities?stage=<random>&limit=50` + `PATCH
-/opportunities/:id/stage` on a random opportunity. Phases ran 30 s, or until the bulk job finished: phases
-3 and 4 ran 11.6 s and 10.6 s, the job's runtime. The bulk job always runs on the **large** workspace.
-
-| Phase | Requests | Errors | req/s | p50 ms | p95 ms | p99 ms | max ms |
+| Phase (v2) | Requests | Errors | req/s | p50 ms | p95 ms | p99 ms | max ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 1 baseline · large ws | 148,514 | 0 | 4,950 | 1.9 | 3.3 | 4.3 | 47.9 |
-| 2 baseline · small ws 2 | 151,309 | 0 | 5,043 | 1.9 | 3.2 | 4.1 | 19.1 |
-| 3 **during bulk · large ws (same)** | 56,726 | 0 | 4,903 | 1.9 | 3.3 | 4.2 | 14.7 |
-| 4 **during bulk · small ws 2 (different)** | 45,633 | 0 | 4,309 | 2.2 | 4.0 | 5.7 | 61.8 |
+| 1 baseline · large ws | 139,643 | 0 | 4,655 | 2.0 | 3.5 | 4.9 | 51.4 |
+| 2 baseline · small ws 2 | 140,612 | 0 | 4,687 | 2.0 | 3.5 | 5.0 | 27.1 |
+| 3 **during bulk · large ws (same)** | 53,923 | 0 | 4,241 | 2.1 | 4.4 | 6.8 | 66.9 |
+| 4 **during bulk · small ws 2 (different)** | 54,758 | 0 | 4,337 | 2.1 | 3.9 | 5.7 | 58.1 |
 
-By operation (p50 / p95 / p99, ms):
+p50 / p95 / p99 (ms), v1 → v2:
 
-| Phase | list | manual move (`PATCH`) |
+| Phase | v1 | v2 |
 |---|---|---|
-| 1 baseline · large | 1.3 / 2.2 / 3.2 | 2.6 / 3.5 / 4.8 |
-| 2 baseline · small | 1.3 / 2.1 / 3.0 | 2.5 / 3.4 / 4.5 |
-| 3 during bulk · same ws | 1.4 / 2.2 / 3.2 | 2.6 / 3.6 / 4.7 |
-| 4 during bulk · other ws | 1.5 / 2.7 / 4.0 | 2.9 / 4.5 / 6.5 |
+| baseline · large | 1.9 / 3.3 / 4.3 | 2.0 / 3.5 / 4.9 |
+| during bulk · same ws | 1.9 / 3.3 / 4.2 | 2.1 / 4.4 / 6.8 |
+| during bulk · other ws | 2.2 / 4.0 / 5.7 | 2.1 / 3.9 / 5.7 |
 
-In phase 3 the manual moves hit snapshot items while the job ran. The job reported **49,567 moved ·
-433 `skipped_conflict`**: the version guard skipped every opportunity a user moved after the snapshot,
-and no request errored.
+By operation in v2 (p50 / p95 / p99, ms): list 1.4 / 2.3 / 3.7 at baseline and 1.5 / 2.6 / 4.5 during bulk in the
+same workspace; manual move 2.7 / 3.9 / 5.5 at baseline and 2.9 / 5.3 / 7.8 during bulk in the same workspace.
 
-## 3. Kill and resume
+**New snapshot semantics, visible in phase 3:** the job reported `totalCount` **49,916** (49,555 moved ·
+361 `skipped_conflict`). 84 rows that users moved out of `qualified` *before* their chunk was read were never
+snapshotted; 361 moved *after* their chunk was read were skipped by the version guard. No request errored.
 
-Run in `--local` mode: the script starts its own worker (`node dist/apps/worker/main.js`) and kills it with
-`kill -9`. That is the closest equivalent of `docker compose kill -s SIGKILL worker` without Docker. From
-[kill-resume.txt](bench-results/20261221T081903Z/kill-resume.txt):
+## 3. Kill and resume (v2: once per phase)
+
+`kill-resume.sh --local` starts its own worker and kills it with `kill -9`; after the kill it polls until the job
+shows `stalled`, then restarts the worker. From [kill-resume-snapshot.txt](bench-results/20261221T193631Z/kill-resume-snapshot.txt)
+and [kill-resume.txt](bench-results/20261221T193631Z/kill-resume.txt):
+
+| Metric | Kill during snapshot | Kill during moves | v1 (moves) |
+|---|---:|---:|---:|
+| Killed at | +2.2 s, `snapshottedCount` 24,000 | +8.9 s, `movedCount` 31,000 | +6.9 s, `movedCount` 30,500 |
+| Health while down | `running` until the lease expired, then **`stalled`** (seen at +27 s) | same | `stalled` not sampled |
+| Worker downtime (kill → restart) | 30.2 s | 30.3 s | 5.6 s |
+| Restart → re-claimed (attempt 2) | 0.8 s | 0.8 s | 24.9 s |
+| Kill → resumed | 31.0 s | 31.1 s | 30.6 s |
+| Total wall clock | 43.7 s | 43.3 s | 40.9 s |
+| Work done per attempt (worker log) | snapshot 24,000 + 26,000 rows; 50,000 moved by attempt 2 | 31,000 + 19,000 moved | — |
+| `verify-job.sql` | 12/12 | 12/12 | 12/12 |
+
+Neither resume redid any work: the snapshot continued from `snapshot_cursor` and the moves from the `pending`
+items. Kill → resume is still about one lease (30 s) in both versions; the script now waits out the lease
+*before* restarting, so the restarted worker re-claims within one poll.
+
+## 4. A 500K move (485,000 items, `MAX_BULK_SIZE=500000`)
+
+From [bulk-500k.txt](bench-results/20261221T193631Z/bulk-500k.txt), `bulk-500k.json`,
+[worker-500k.log](bench-results/20261221T193631Z/worker-500k.log) and
+[verify-500k.txt](bench-results/20261221T193631Z/verify-500k.txt). v1 could not run this: its submit would
+have inserted 485,000 items inside the HTTP request.
 
 | Metric | Value |
-|---|---|
-| Killed at | +6.9 s after submit, **movedCount = 30,500** (61 committed batches) |
-| Worker downtime (kill → restart) | 5.6 s |
-| Restart → job re-claimed (attempt 2) | 24.9 s, waiting out the dead worker's 30 s lease |
-| Kill → resumed | 30.6 s (≈ `LEASE_SECONDS` + up to one poll interval) |
-| Total wall clock (submit → completed) | 40.9 s |
-| Final | 50,000 moved · 0 skipped · attempt 2 |
+|---|---:|
+| **Submit latency** | **161 ms** |
+| Queue wait | 437 ms |
+| Snapshot | 243 chunks, 23.1 s first → last chunk (chunk p50 / p95 / max 44 / 53 / 95 ms) |
+| Move phase | 970 batches, 106.4 s first → last batch (batch p50 / p95 / p99 / max 53 / 86 / 124 / 373 ms) |
+| **Total wall clock** | **130.9 s** |
+| Throughput over the processing window | 3,730 items/s |
+| Final | 485,000 moved · 0 skipped · 1 attempt · `verify-job.sql` 12/12 |
 
-**`verify-job.sql`: all 12 checks `ok = t`.** The checks are: completed; 0 pending items; counts =
-item statuses = total; transitions = moved; every moved item has exactly one transition with the right
-from/to; no skipped item has a transition; nothing outside the snapshot; no duplicates. While the worker
-was down the job showed `processing / running`, because the lease was still valid, with `movedCount`
-frozen at 30,500 (committed batches only).
+**Interactive latency during the 500K move** ([interactive-load-500k.txt](bench-results/20261221T193631Z/interactive-load-500k.txt)):
 
-**`stalled` was not sampled in this run.** The restarted worker re-claimed the job within the same second
-the lease expired, and the script samples once per second. The state is still observed:
-`test/resume.spec.ts` asserts `health: "stalled"` after lease expiry, and the small-profile run of the
-same script (8 s lease) printed `health=stalled` before the re-claim.
+| Phase | Requests | Errors | req/s | p50 ms | p95 ms | p99 ms | max ms | bulk job |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 3 during 500K · large ws (same) | 504,703 | 0 | 4,507 | 2.0 | 3.7 | 5.3 | 190.4 | 112.0 s; 484,727 total, 480,150 moved, 4,577 skipped |
+| 4 during 500K · small ws 2 (different) | 466,989 | 0 | 4,560 | 2.1 | 3.6 | 5.1 | 61.4 | 102.4 s; 485,000 moved |
+
+The same 485K job therefore ran three times, in 130.9 s (alone), 112.0 s and 102.4 s (under load). These are
+single runs and the cause of the spread was not investigated.
 
 ## Method
 
 ```bash
 npm run build && npm run seed -- --profile=full --reset
-bash scripts/bench/hardware.sh                                   > $OUT/hardware.txt
-PORT=3100 node dist/apps/api/main.js & node dist/apps/worker/main.js &
-npm run bench:bulk -- --api=http://localhost:3100 --out=$OUT      > $OUT/bulk-run.txt
+bash scripts/bench/hardware.sh                                         > $OUT/hardware.txt
+PORT=3100 node api/dist/bootstrap.js & node worker/dist/bootstrap.js &
+npm run bench:bulk -- --api=http://localhost:3100 --out=$OUT            > $OUT/bulk-run.txt
 npm run bench:load -- --api=http://localhost:3100 --profile=full --vus=10 --duration=30 --out=$OUT \
-                                                                 > $OUT/interactive-load.txt
-# stop the worker, re-seed, then:
-API_URL=http://localhost:3100 bash scripts/bench/kill-resume.sh --local --kill-at=30000 --out=$OUT
+                                                                       > $OUT/interactive-load.txt
+# stop the worker; re-seed before each:
+API_URL=http://localhost:3100 bash scripts/bench/kill-resume.sh --local --kill-phase=snapshot --kill-at=20000 --out=$OUT
+API_URL=http://localhost:3100 bash scripts/bench/kill-resume.sh --local --kill-phase=move --kill-at=30000 --out=$OUT
+# restart api and worker with MAX_BULK_SIZE=500000, re-seed, then:
+F='{"createdFrom":"2000-01-01T00:00:00Z"}'
+npm run bench:bulk -- --api=http://localhost:3100 --filter="$F" --target=on_hold --name=bulk-500k --out=$OUT \
+                                                                       > $OUT/bulk-500k.txt
+npm run bench:load -- --api=http://localhost:3100 --profile=full --vus=10 --duration=900 --phases=3,4 \
+  --filter="$F" --target=on_hold --name=interactive-load-500k --out=$OUT > $OUT/interactive-load-500k.txt
 ```
 
-Port 3100 was used because another local service already held port 3000 on the benchmark machine.
+`api.log` is filtered for the repo: the api logs one `info` line per request, 1,361,739 lines (350 MB) in these
+runs. Those were removed; the first line of the file records the count. No `warn` or `error` line was logged.
 
 ## Observations
 
-- **Pacing dominates, by design.** A 500-item batch commits in ~46 ms (p50), then the worker sleeps 50 ms.
-  About half of the 10 s processing window is the deliberate pause, so ~5,000 items/s is a throttle setting,
-  not a ceiling. With `BATCH_PAUSE_MS=0` throughput would roughly double, at the cost of more contention
-  for interactive traffic. No other batch size or pause was tried; these are the defaults.
-- **Interactive latency barely moved.** In the same workspace, p50/p95/p99 during the bulk run match the
-  baseline within 0.1 ms. Manual moves waited at most one 50 ms batch commit (max 14.7 ms observed) and
-  always won. In the other workspace, p95 rose 3.2 → 4.0 ms and p99 4.1 → 5.7 ms, and one request hit
-  61.8 ms. That is the shared-resource effect DESIGN.md §6 names (same Postgres CPU, IO and WAL, and here
-  the same 8 laptop cores as the load generator), not a lock interaction.
-- **The snapshot is the heaviest single step**: 538 ms inside the HTTP request for 50K rows. That is fine
-  now, and it is the first thing to move into the worker at 10× (DESIGN.md §7).
-- **Resume time is the lease**: ~30.6 s from kill to resumed. A shorter lease resumes faster but must stay
-  above `BATCH_STATEMENT_TIMEOUT_MS`, and graceful SIGTERM avoids the wait entirely by releasing the lease.
+- **Submit no longer scales with the job.** 538 ms → 103 ms at 50K, and 161 ms at 485K. The submit only inserts
+  the job row and runs a count bounded at `MAX_BULK_SIZE + 1`.
+- **The snapshot moved, it did not disappear.** It now costs the worker about 2.3 s per 50K (23 s per 485K) in
+  2,000-row fenced transactions instead of one 538 ms statement in the request. Wall clock for 50K rose 11.2 →
+  13.8 s, and the first moved item appears later. In exchange the request is cheap, the snapshot is resumable
+  (after the kill it continued past the first 24,000 rows instead of starting over), and a 485K job works at all.
+- **Pacing still dominates the move phase.** A 500-item batch commits in ~50 ms, then the worker sleeps 50 ms;
+  the move phase is ~5,000 items/s at 50K in both versions. The 485K move phase took 83–106 s across three runs.
+- **Interactive latency stays flat.** During the 50K run p95 rose 3.5 → 4.4 ms in the same workspace and stayed
+  at 3.9 ms in the other one. During the 485K run p50/p95/p99 were within 0.4 ms of the baselines across
+  ~970K requests with zero errors; the worst single request was 190 ms, in the same workspace.
+- **Resume time is the lease** (~31 s from kill to resume). Graceful SIGTERM avoids it by releasing the lease.
 - Caveat: everything runs on one machine (load generator, api, worker, DB), on Postgres 14 instead of 16.
   Absolute numbers will differ on dedicated hardware; the relative comparisons are the point.

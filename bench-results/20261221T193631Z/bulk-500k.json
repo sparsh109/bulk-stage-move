@@ -1,0 +1,15 @@
+{
+  "jobId": "91ffccde-8f1e-4904-8c3a-ec015eb62c6d",
+  "status": "completed",
+  "totalCount": 485000,
+  "movedCount": 485000,
+  "skippedCount": 0,
+  "submitMs": 161,
+  "queueWaitMs": 437,
+  "timeToFirstProgressMs": 24444,
+  "snapshotDoneObservedMs": 23940,
+  "wallClockMs": 130904,
+  "processingSeconds": 130.02,
+  "throughputItemsPerSec": 3730.2,
+  "attemptCount": 1
+}

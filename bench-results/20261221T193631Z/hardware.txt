@@ -1,0 +1,29 @@
+date:     2026-12-21T19:36:31Z
+os:       Darwin 25.5.0 arm64
+cpu:      Apple M1 (8 physical / 8 logical cores)
+ram:      16 GiB
+macos:    26.5.1
+node:     v26.14.0
+docker:   29.5.2 cpus=4 mem=6197448704
+postgres: 14.19 (Homebrew)
+postgres settings changed from default (source not default/override):
+  DateStyle = ISO, MDY  (configuration file)
+  TimeZone = Asia/Kolkata  (configuration file)
+  application_name = psql  (client)
+  default_text_search_config = pg_catalog.english  (configuration file)
+  dynamic_shared_memory_type = posix  (configuration file)
+  log_timezone = Asia/Kolkata  (configuration file)
+  max_connections = 100  (configuration file)
+  max_stack_depth = 2048kB  (environment variable)
+  max_wal_size = 1024MB  (configuration file)
+  min_wal_size = 80MB  (configuration file)
+  shared_buffers = 163848kB  (configuration file)
+key postgres settings:
+  shared_buffers = 128MB
+  work_mem = 4MB
+  max_wal_size = 1GB
+  synchronous_commit = on
+  wal_level = replica
+  max_connections = 100
+  effective_cache_size = 4GB
+  checkpoint_timeout = 5min

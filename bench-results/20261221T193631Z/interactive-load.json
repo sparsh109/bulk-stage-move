@@ -1,0 +1,156 @@
+[
+  {
+    "phase": "1 baseline · large ws",
+    "workspace": "11111111-1111-4111-8111-111111111111",
+    "vus": 10,
+    "seconds": 30,
+    "rps": 4654.8,
+    "all": {
+      "count": 139643,
+      "errors": 0,
+      "p50": 2,
+      "p95": 3.5,
+      "p99": 4.9,
+      "max": 51.4
+    },
+    "list": {
+      "count": 69823,
+      "errors": 0,
+      "p50": 1.4,
+      "p95": 2.3,
+      "p99": 3.7,
+      "max": 51.4
+    },
+    "move": {
+      "count": 69820,
+      "errors": 0,
+      "p50": 2.7,
+      "p95": 3.9,
+      "p99": 5.5,
+      "max": 30.1
+    }
+  },
+  {
+    "phase": "2 baseline · small ws 2",
+    "workspace": "22222222-2222-4222-8222-000000000002",
+    "vus": 10,
+    "seconds": 30,
+    "rps": 4686.9,
+    "all": {
+      "count": 140612,
+      "errors": 0,
+      "p50": 2,
+      "p95": 3.5,
+      "p99": 5,
+      "max": 27.1
+    },
+    "list": {
+      "count": 70307,
+      "errors": 0,
+      "p50": 1.4,
+      "p95": 2.3,
+      "p99": 3.7,
+      "max": 26.4
+    },
+    "move": {
+      "count": 70305,
+      "errors": 0,
+      "p50": 2.7,
+      "p95": 3.9,
+      "p99": 5.5,
+      "max": 27.1
+    }
+  },
+  {
+    "phase": "3 during bulk · large ws (same)",
+    "workspace": "11111111-1111-4111-8111-111111111111",
+    "vus": 10,
+    "seconds": 12.7,
+    "rps": 4241,
+    "all": {
+      "count": 53923,
+      "errors": 0,
+      "p50": 2.1,
+      "p95": 4.4,
+      "p99": 6.8,
+      "max": 66.9
+    },
+    "list": {
+      "count": 26962,
+      "errors": 0,
+      "p50": 1.5,
+      "p95": 2.6,
+      "p99": 4.5,
+      "max": 53.5
+    },
+    "move": {
+      "count": 26961,
+      "errors": 0,
+      "p50": 2.9,
+      "p95": 5.3,
+      "p99": 7.8,
+      "max": 66.9
+    },
+    "bulk": {
+      "jobId": "fa5f7c41-8d4e-4c3a-8947-f13f461aca5e",
+      "status": "completed",
+      "totalCount": 49916,
+      "movedCount": 49555,
+      "skippedCount": 361,
+      "submitMs": 166,
+      "queueWaitMs": 638,
+      "timeToFirstProgressMs": 3186,
+      "snapshotDoneObservedMs": 3186,
+      "wallClockMs": 12715,
+      "processingSeconds": 11.927,
+      "throughputItemsPerSec": 4185.1,
+      "attemptCount": 1
+    }
+  },
+  {
+    "phase": "4 during bulk · small ws 2 (different)",
+    "workspace": "22222222-2222-4222-8222-000000000002",
+    "vus": 10,
+    "seconds": 12.6,
+    "rps": 4336.9,
+    "all": {
+      "count": 54758,
+      "errors": 0,
+      "p50": 2.1,
+      "p95": 3.9,
+      "p99": 5.7,
+      "max": 58.1
+    },
+    "list": {
+      "count": 27379,
+      "errors": 0,
+      "p50": 1.5,
+      "p95": 2.6,
+      "p99": 4,
+      "max": 37.9
+    },
+    "move": {
+      "count": 27379,
+      "errors": 0,
+      "p50": 2.9,
+      "p95": 4.4,
+      "p99": 6.6,
+      "max": 58.1
+    },
+    "bulk": {
+      "jobId": "25ab87cd-d800-462c-89f8-5fc1ef9c2641",
+      "status": "completed",
+      "totalCount": 50000,
+      "movedCount": 50000,
+      "skippedCount": 0,
+      "submitMs": 86,
+      "queueWaitMs": 827,
+      "timeToFirstProgressMs": 3100,
+      "snapshotDoneObservedMs": 3100,
+      "wallClockMs": 12628,
+      "processingSeconds": 11.688,
+      "throughputItemsPerSec": 4277.9,
+      "attemptCount": 1
+    }
+  }
+]

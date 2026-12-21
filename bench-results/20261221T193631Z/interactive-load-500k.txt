@@ -1,0 +1,26 @@
+
+> bulk-stage-move@1.0.0 bench:load
+> tsx scripts/bench/interactive-load.ts --api=http://localhost:3100 --profile=full --vus=10 --duration=900 --phases=3,4 --filter={"createdFrom":"2000-01-01T00:00:00Z"} --target=on_hold --name=interactive-load-500k --out=bench-results/20261221T193631Z
+
+re-seeding (full) so the bulk source set is exact…
+phase 3: 3 during bulk · large ws (same)
+   bulk: 480150 moved, 4577 skipped in 112.0s (4364.7 items/s)
+
+phase                                  | reqs  | err | rps    | p50 ms | p95 ms | p99 ms | max ms
+-------------------------------------------------------------------------------------------------
+3 during bulk · large ws (same)        | 504703 |   0 | 4506.5 |    2.0 |    3.7 |    5.3 |  190.4
+
+re-seeding (full) so the bulk source set is exact…
+phase 4: 4 during bulk · small ws 2 (different)
+   bulk: 485000 moved, 0 skipped in 102.4s (4784 items/s)
+
+phase                                  | reqs  | err | rps    | p50 ms | p95 ms | p99 ms | max ms
+-------------------------------------------------------------------------------------------------
+4 during bulk · small ws 2 (different) | 466989 |   0 | 4559.7 |    2.1 |    3.6 |    5.1 |   61.4
+
+
+SUMMARY
+phase                                  | reqs  | err | rps    | p50 ms | p95 ms | p99 ms | max ms
+-------------------------------------------------------------------------------------------------
+3 during bulk · large ws (same)        | 504703 |   0 | 4506.5 |    2.0 |    3.7 |    5.3 |  190.4
+4 during bulk · small ws 2 (different) | 466989 |   0 | 4559.7 |    2.1 |    3.6 |    5.1 |   61.4

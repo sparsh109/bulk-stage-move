@@ -1,0 +1,27 @@
+{"note":"filtered for the repo: 1361739 per-request info lines (status counts {202: 11, 200: 1361728}) removed out of 1361765; every warn/error/lifecycle line kept"}
+{"level":30,"time":"2026-12-21T19:36:47.738Z","service":"api","port":3100,"msg":"api listening"}
+{"level":30,"time":"2026-12-21T19:36:50.015Z","service":"api","component":"bulk-job-service","workspaceId":"11111111-1111-4111-8111-111111111111","jobId":"ebfb9cae-a5c6-48bc-a4fa-e66e77f31603","total":50000,"msg":"bulk job created"}
+{"level":30,"time":"2026-12-21T19:38:37.403Z","service":"api","component":"bulk-job-service","workspaceId":"11111111-1111-4111-8111-111111111111","jobId":"fa5f7c41-8d4e-4c3a-8947-f13f461aca5e","total":50000,"msg":"bulk job created"}
+{"level":30,"time":"2026-12-21T19:39:02.661Z","service":"api","component":"bulk-job-service","workspaceId":"11111111-1111-4111-8111-111111111111","jobId":"25ab87cd-d800-462c-89f8-5fc1ef9c2641","total":50000,"msg":"bulk job created"}
+{"level":30,"time":"2026-12-21T19:39:40.384Z","service":"api","component":"bulk-job-service","workspaceId":"11111111-1111-4111-8111-111111111111","jobId":"b4b56af9-42a3-4abe-9275-8c9e416bd378","total":50000,"msg":"bulk job created"}
+{"level":30,"time":"2026-12-21T20:00:33.999Z","service":"api","component":"bulk-job-service","workspaceId":"11111111-1111-4111-8111-111111111111","jobId":"7ac3e337-11ee-4ff1-a300-d0ff69e9c1df","total":50000,"msg":"bulk job created"}
+{"level":30,"time":"2026-12-21T20:36:56.764Z","service":"api","component":"bulk-job-service","workspaceId":"11111111-1111-4111-8111-111111111111","jobId":"def89aa2-850c-49bc-a8bc-036a2d5331d6","total":50000,"msg":"bulk job created"}
+{"level":30,"time":"2026-12-21T21:29:43.015Z","service":"api","reason":"SIGTERM","inFlight":0,"msg":"shutdown_started"}
+{"level":30,"time":"2026-12-21T21:29:43.017Z","service":"api","msg":"drained"}
+{"level":30,"time":"2026-12-21T21:29:43.019Z","service":"api","msg":"pool_closed"}
+{"level":30,"time":"2026-12-21T21:29:43.019Z","service":"api","code":0,"msg":"exit"}
+{"level":30,"time":"2026-12-21T21:33:58.741Z","service":"api","port":3100,"msg":"api listening"}
+{"level":30,"time":"2026-12-21T21:36:15.200Z","service":"api","component":"bulk-job-service","workspaceId":"11111111-1111-4111-8111-111111111111","jobId":"3382b022-df41-4841-a30d-08716579f812","total":50000,"msg":"bulk job created"}
+{"level":30,"time":"2026-12-21T21:37:13.168Z","service":"api","component":"bulk-job-service","workspaceId":"11111111-1111-4111-8111-111111111111","jobId":"7aff4531-dabe-487e-8c0a-209ddc8c6f6d","total":50000,"msg":"bulk job created"}
+{"level":30,"time":"2026-12-21T21:37:56.625Z","service":"api","reason":"SIGTERM","inFlight":0,"msg":"shutdown_started"}
+{"level":30,"time":"2026-12-21T21:37:56.626Z","service":"api","msg":"drained"}
+{"level":30,"time":"2026-12-21T21:37:56.626Z","service":"api","msg":"pool_closed"}
+{"level":30,"time":"2026-12-21T21:37:56.626Z","service":"api","code":0,"msg":"exit"}
+{"level":30,"time":"2026-12-21T21:37:58.820Z","service":"api","port":3100,"msg":"api listening"}
+{"level":30,"time":"2026-12-21T21:38:14.648Z","service":"api","component":"bulk-job-service","workspaceId":"11111111-1111-4111-8111-111111111111","jobId":"91ffccde-8f1e-4904-8c3a-ec015eb62c6d","total":485000,"msg":"bulk job created"}
+{"level":30,"time":"2026-12-21T21:40:42.011Z","service":"api","component":"bulk-job-service","workspaceId":"11111111-1111-4111-8111-111111111111","jobId":"5b67b941-5ad7-4f2f-972e-92ab6d28f99e","total":485000,"msg":"bulk job created"}
+{"level":30,"time":"2026-12-21T21:42:48.442Z","service":"api","component":"bulk-job-service","workspaceId":"11111111-1111-4111-8111-111111111111","jobId":"9bb3de7c-1595-4ff5-bea8-947f7691bf1c","total":485000,"msg":"bulk job created"}
+{"level":30,"time":"2026-12-21T21:45:05.895Z","service":"api","reason":"SIGTERM","inFlight":0,"msg":"shutdown_started"}
+{"level":30,"time":"2026-12-21T21:45:05.896Z","service":"api","msg":"drained"}
+{"level":30,"time":"2026-12-21T21:45:05.896Z","service":"api","msg":"pool_closed"}
+{"level":30,"time":"2026-12-21T21:45:05.896Z","service":"api","code":0,"msg":"exit"}
