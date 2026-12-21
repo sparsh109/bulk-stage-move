@@ -15,6 +15,8 @@ const config: Config = {
   // Points DATABASE_URL at the test database before any module reads config.
   setupFiles: ['<rootDir>/test/helpers/env.ts'],
   testTimeout: 60000,
+  // All specs share one real database: never run files in parallel, even without --runInBand.
+  maxWorkers: 1,
 };
 
 export default config;

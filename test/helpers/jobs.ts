@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { Pool } from 'pg';
+import { runBatch } from '../../apps/worker/src/batch-processor';
+import { ClaimedJob } from '../../apps/worker/src/job-claimer';
 import { AppConfig, loadConfig } from '@app/domain/config';
 import { testPool } from './db';
 
@@ -56,4 +59,17 @@ export async function expireLease(id: string): Promise<void> {
   await testPool().query(`UPDATE bulk_jobs SET locked_until = now() - interval '1 second' WHERE id = $1`, [
     id,
   ]);
+}
+
+/** Drives a claimed job with runBatch until it completes (or the lease is lost). */
+export async function runToCompletion(
+  pool: Pool,
+  job: ClaimedJob,
+  cfg: AppConfig,
+): Promise<'completed' | 'lost_lease'> {
+  for (let i = 0; i < 100_000; i++) {
+    const r = await runBatch(pool, job, cfg);
+    if (r.outcome !== 'progress') return r.outcome;
+  }
+  throw new Error('runToCompletion: too many batches');
 }
