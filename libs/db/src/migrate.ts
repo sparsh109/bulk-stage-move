@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import * as dotenv from 'dotenv';
 import { Client } from 'pg';
 
-const MIGRATIONS_DIR = path.resolve(__dirname, '../migrations');
+const MIGRATIONS_DIR = path.resolve(__dirname, '../../../shared/migrations/postgres');
 // Arbitrary constant shared by every runner: serialises concurrent `migrate` invocations.
 const MIGRATION_LOCK_KEY = 727272;
 

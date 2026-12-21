@@ -1,3 +1,3 @@
-import { SHARED_PACKAGE } from '@bulk/shared';
+import { STAGES } from '@bulk/shared';
 
-export const API_PACKAGE = `@bulk/api uses ${SHARED_PACKAGE}`;
+export const API_PACKAGE = `@bulk/api knows ${STAGES.length} stages`;
