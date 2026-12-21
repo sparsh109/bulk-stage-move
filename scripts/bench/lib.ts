@@ -24,6 +24,8 @@ export async function http(
   method: string,
   url: string,
   body?: unknown,
+  // Boundary: JSON from the API under test; each caller reads only the fields it checks.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<{ status: number; json: any; headers: Headers }> {
   const res = await fetch(`${api}${url}`, {
     method,

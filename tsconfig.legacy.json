@@ -28,6 +28,6 @@
       "@app/domain/*": ["libs/domain/src/*"]
     }
   },
-  "include": ["apps/**/*.ts", "libs/**/*.ts", "scripts/seed.ts", "scripts/bench/**/*.ts", "test/**/*.ts", "jest.legacy.config.ts"],
+  "include": ["apps/**/*.ts", "libs/**/*.ts", "test/**/*.ts", "jest.legacy.config.ts"],
   "exclude": ["node_modules", "dist"]
 }

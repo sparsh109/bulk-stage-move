@@ -3,11 +3,8 @@
  * matching EXACTLY 10% of the large workspace (50,000 in the full profile; 2,000 in the small one).
  * If the stage bucketing or the status rule changed, benchmark numbers would silently stop being comparable.
  */
-import { LARGE_WS, seed, SMALL_WORKSPACES, STAGE_PERMILLE } from '../scripts/seed';
-import { TEST_DATABASE_URL } from './helpers/env';
-import { closeTestPool, resetDb, testPool } from './helpers/db';
-
-const quiet = () => undefined;
+import { closeTestPool, resetDb, TEST_DATABASE_URL, testPool } from '@bulk/shared/fixtures';
+import { LARGE_WS, parseSeedArgs, seed, SMALL_WORKSPACES, STAGE_PERMILLE } from '../src/seed';
 
 afterAll(async () => {
   await resetDb();
@@ -16,7 +13,7 @@ afterAll(async () => {
 
 describe('seed --profile=small', () => {
   beforeAll(async () => {
-    await seed(TEST_DATABASE_URL, { profile: 'small', reset: true, log: quiet });
+    await seed(TEST_DATABASE_URL, { profile: 'small', reset: true });
   });
 
   it('large workspace: 20,000 rows with exact per-stage proportions', async () => {
@@ -77,7 +74,7 @@ describe('seed --profile=small', () => {
   });
 
   it('refuses to seed over existing rows without --reset', async () => {
-    await expect(seed(TEST_DATABASE_URL, { profile: 'small', reset: false, log: quiet })).rejects.toThrow(
+    await expect(seed(TEST_DATABASE_URL, { profile: 'small', reset: false })).rejects.toThrow(
       /already has rows/,
     );
   });
@@ -99,7 +96,7 @@ describe('seed --profile=small', () => {
     );
 
     await expect(
-      seed(TEST_DATABASE_URL, { profile: 'small', reset: false, ifEmpty: true, log: quiet }),
+      seed(TEST_DATABASE_URL, { profile: 'small', reset: false, ifEmpty: true }),
     ).resolves.toBeUndefined();
 
     const after = await testPool().query(
@@ -115,7 +112,7 @@ describe('seed --profile=small', () => {
 
   it('--if-empty seeds an empty database', async () => {
     await resetDb();
-    await seed(TEST_DATABASE_URL, { profile: 'small', reset: false, ifEmpty: true, log: quiet });
+    await seed(TEST_DATABASE_URL, { profile: 'small', reset: false, ifEmpty: true });
     const total = await testPool().query(`SELECT count(*)::int AS n FROM opportunities`);
     expect(total.rows[0].n).toBe(36500);
   });
@@ -124,7 +121,7 @@ describe('seed --profile=small', () => {
     const sum = async () =>
       (await testPool().query(`SELECT sum(value)::text AS s, count(*)::int AS n FROM opportunities`)).rows[0];
     const before = await sum();
-    await seed(TEST_DATABASE_URL, { profile: 'small', reset: true, log: quiet });
+    await seed(TEST_DATABASE_URL, { profile: 'small', reset: true });
     expect(await sum()).toEqual(before);
     expect(before.n).toBe(20000 + 2000 + 2500 + 3000 + 4000 + 5000);
   });
@@ -134,7 +131,7 @@ describe('seed --profile=full', () => {
   // The benchmark dataset: 500,000 rows. Row numbers above ~271K overflow int4 in `g * 7919`, so this
   // profile must be exercised for real, not just the small one.
   it('large workspace: 500,000 rows, exactly 50,000 qualified/open', async () => {
-    await seed(TEST_DATABASE_URL, { profile: 'full', reset: true, log: quiet });
+    await seed(TEST_DATABASE_URL, { profile: 'full', reset: true });
     const r = await testPool().query<{ stage: string; n: number }>(
       `SELECT stage, count(*)::int AS n FROM opportunities WHERE workspace_id = $1 GROUP BY stage`,
       [LARGE_WS],
@@ -148,4 +145,17 @@ describe('seed --profile=full', () => {
     );
     expect(src.rows[0].n).toBe(50000);
   }, 180000);
+});
+
+describe('parseSeedArgs', () => {
+  it('parses profile and flags, rejects contradictions', () => {
+    expect(parseSeedArgs(['--profile=full', '--reset'])).toEqual({
+      profile: 'full',
+      reset: true,
+      ifEmpty: false,
+    });
+    expect(parseSeedArgs(['--if-empty'])).toEqual({ profile: 'small', reset: false, ifEmpty: true });
+    expect(() => parseSeedArgs(['--reset', '--if-empty'])).toThrow(/mutually exclusive/);
+    expect(() => parseSeedArgs(['--profile=huge'])).toThrow(/profile/);
+  });
 });

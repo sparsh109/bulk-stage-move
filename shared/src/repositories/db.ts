@@ -1,4 +1,4 @@
-import { Pool, PoolClient, types } from 'pg';
+import { Client, Pool, PoolClient, types } from 'pg';
 
 // Return numeric (OID 1700) as string: money must never pass through a JS float.
 types.setTypeParser(1700, (v) => v);
@@ -6,7 +6,7 @@ types.setTypeParser(1700, (v) => v);
 types.setTypeParser(20, (v) => Number(v));
 
 /** Anything that can run a query: the pool (autocommit) or a client inside a transaction. */
-export type Queryable = Pool | PoolClient;
+export type Queryable = Pool | PoolClient | Client;
 
 export interface PoolOptions {
   connectionString: string;

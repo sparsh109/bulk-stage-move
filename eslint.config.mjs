@@ -38,8 +38,6 @@ export default tseslint.config(
       'apps/**',
       'libs/**',
       'test/**',
-      'scripts/seed.ts',
-      'scripts/bench/**',
       'jest.legacy.config.ts',
     ],
   },

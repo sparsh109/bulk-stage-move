@@ -12,8 +12,8 @@
  */
 import * as dotenv from 'dotenv';
 import { Pool } from 'pg';
-import { STAGES } from '../../libs/domain/src/stages';
-import { Profile, seed } from '../seed';
+import { STAGES } from '@bulk/shared';
+import { Profile, seed } from '../src/seed';
 import { BulkResult, runBulk } from './bulk-run';
 import { arg, fmt, http, LARGE_WS, percentile, SMALL_WS_2, sleep, writeOut } from './lib';
 
@@ -134,7 +134,7 @@ async function main() {
   const freshDataset = async () => {
     if (!reseed) return;
     console.log(`re-seeding (${profile}) so the bulk source set is exact…`);
-    await seed(dbUrl, { profile, reset: true, log: () => undefined });
+    await seed(dbUrl, { profile, reset: true });
   };
   const idsOf = async (ws: string) =>
     (

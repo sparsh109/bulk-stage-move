@@ -17,6 +17,6 @@
   },
   "include": [
     "shared/src", "shared/test", "api/src", "api/test", "worker/src", "worker/test",
-    "scripts/src", "scripts/test", "*/jest.config.ts", "jest.config.ts", "jest.preset.ts"
+    "scripts/src", "scripts/test", "scripts/bench", "*/jest.config.ts", "jest.config.ts", "jest.preset.ts"
   ]
 }

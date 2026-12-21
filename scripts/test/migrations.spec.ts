@@ -5,9 +5,8 @@
  * dedupe would degrade to app-level checks with races; this spec fails first.
  * Also proves the runner is idempotent (re-running applies nothing).
  */
-import { migrate } from '@app/db/migrate';
-import { TEST_DATABASE_URL } from './helpers/env';
-import { closeTestPool, testPool } from './helpers/db';
+import { closeTestPool, TEST_DATABASE_URL, testPool } from '@bulk/shared/fixtures';
+import { Migrator } from '@bulk/shared/repositories';
 
 afterAll(closeTestPool);
 
@@ -54,7 +53,7 @@ describe('migrations', () => {
   });
 
   it('is idempotent: migrating again applies nothing', async () => {
-    const applied = await migrate(TEST_DATABASE_URL, () => undefined);
+    const applied = await new Migrator(TEST_DATABASE_URL).run();
     expect(applied).toEqual([]);
     const r = await testPool().query(`SELECT name FROM schema_migrations`);
     expect(r.rows.map((x) => x.name)).toContain('001_init.sql');
