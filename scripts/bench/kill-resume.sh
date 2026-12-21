@@ -79,14 +79,22 @@ T_KILL=$(now_ms)
 P=$(progress)
 echo "KILLED at +$(( (T_KILL - T0) )) ms with movedCount=$(jget "$P" movedCount)"
 
-# 3. progress while the worker is down: still `running` until the lease expires, then `stalled`
-for i in $(seq 1 5); do
-  echo "  down +${i}s: $(line "$(progress)")"
+# 3. progress while the worker is down: still `running` until the lease expires, then `stalled`.
+#    Poll for at least 5 s and until `stalled` is observed (bounded by STALL_WAIT_S, default 60).
+STALLED_SEEN=""
+i=0
+while :; do
+  i=$(( i + 1 ))
+  P=$(progress)
+  echo "  down +${i}s: $(line "$P")"
+  [ "$(jget "$P" health)" = stalled ] && STALLED_SEEN=1
+  [ "$i" -ge 5 ] && [ -n "$STALLED_SEEN" ] && break
+  [ "$i" -ge "${STALL_WAIT_S:-60}" ] && { echo "health never became stalled within ${STALL_WAIT_S:-60}s" >&2; exit 1; }
   sleep 1
 done
+echo "STALLED observed after lease expiry"
 
-# 4. restart after 5 s. The new worker can only re-claim once the dead worker's lease has expired
-#    (≤ LEASE_SECONDS after the last committed batch), so time-to-resume includes that wait.
+# 4. restart. The dead worker's lease has already expired, so the new worker re-claims on its next poll.
 start_worker
 T_START=$(now_ms)
 echo "RESTARTED worker after $(( T_START - T_KILL )) ms of downtime"
