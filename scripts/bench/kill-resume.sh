@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# Kill the worker with SIGKILL in the middle of a 50K bulk job, restart it, prove the job completes correctly.
+#   npm run bench:kill -- [--docker | --local] [--kill-at=30000] [--out=bench-results/x]
+# --docker (default when Docker is available): `docker compose kill -s SIGKILL worker` / `docker compose start worker`.
+# --local: the script starts `node dist/apps/worker/main.js` itself and kills it with `kill -9 <pid>`.
+#          Requires: api running (API_URL, default http://localhost:3000), `npm run build` done, NO other worker
+#          running against the same database. Extra worker env (e.g. BATCH_PAUSE_MS) is passed through.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[ -f .env ] && set -a && . ./.env && set +a
+
+API=${API_URL:-http://localhost:3000}
+WS=${WS:-11111111-1111-4111-8111-111111111111}
+KILL_AT=30000
+OUT=""
+MODE=""
+for a in "$@"; do
+  case "$a" in
+    --docker) MODE=docker ;;
+    --local) MODE=local ;;
+    --kill-at=*) KILL_AT="${a#*=}" ;;
+    --out=*) OUT="${a#*=}" ;;
+  esac
+done
+if [ -z "$MODE" ]; then
+  if command -v docker >/dev/null 2>&1 && docker compose ps worker >/dev/null 2>&1; then MODE=docker; else MODE=local; fi
+fi
+if [ -n "$OUT" ]; then mkdir -p "$OUT"; exec > >(tee "$OUT/kill-resume.txt") 2>&1; fi
+
+now_ms() { node -e 'console.log(Date.now())'; }
+progress() { curl -s "$API/bulk-jobs/$JOB" -H "X-Workspace-Id: $WS"; }
+jget() { node -e "const j=JSON.parse(process.argv[1]); console.log(j[process.argv[2]])" "$1" "$2"; }
+line() { node -e "const j=JSON.parse(process.argv[1]); console.log(\`\${j.status.padEnd(10)} health=\${j.health.padEnd(8)} moved=\${j.movedCount} skipped=\${j.skippedCount} remaining=\${j.remainingCount} attempt=\${j.attemptCount} lease=\${j.leaseExpiresAt}\`)" "$1"; }
+
+WORKER_PID=""
+start_worker() {
+  if [ "$MODE" = docker ]; then docker compose start worker >/dev/null
+  else
+    node dist/apps/worker/main.js >> "${OUT:-/tmp}/kill-resume-worker.log" 2>&1 &
+    WORKER_PID=$!
+  fi
+}
+kill_worker() {
+  if [ "$MODE" = docker ]; then docker compose kill -s SIGKILL worker >/dev/null
+  else kill -9 "$WORKER_PID"; wait "$WORKER_PID" 2>/dev/null || true; fi
+}
+cleanup() { if [ "$MODE" = local ] && [ -n "$WORKER_PID" ]; then kill -TERM "$WORKER_PID" 2>/dev/null || true; fi; }
+trap cleanup EXIT
+
+curl -sf -o /dev/null "$API/opportunities?stage=qualified&limit=1" -H "X-Workspace-Id: $WS" \
+  || { echo "api not reachable at $API" >&2; exit 1; }
+
+echo "mode=$MODE kill_at=$KILL_AT api=$API"
+[ "$MODE" = local ] && start_worker
+
+T0=$(now_ms)
+SUB=$(curl -s -XPOST "$API/bulk-jobs" -H "X-Workspace-Id: $WS" -H 'content-type: application/json' \
+  -d '{"filter":{"stage":"qualified","status":"open"},"targetStage":"proposal_sent"}')
+JOB=$(jget "$SUB" jobId)
+echo "submitted job $JOB total=$(jget "$SUB" totalCount)"
+
+worker_alive() { [ "$MODE" = docker ] || kill -0 "$WORKER_PID" 2>/dev/null; }
+DEADLINE=$(( $(now_ms) + ${TIMEOUT_S:-600} * 1000 ))
+check_deadline() { [ "$(now_ms)" -lt "$DEADLINE" ] || { echo "timed out after ${TIMEOUT_S:-600}s: $(progress)" >&2; exit 1; }; }
+
+# 1. wait until movedCount >= KILL_AT
+while :; do
+  worker_alive || { echo "worker exited unexpectedly; see ${OUT:-/tmp}/kill-resume-worker.log" >&2; exit 1; }
+  check_deadline
+  P=$(progress); MOVED=$(jget "$P" movedCount)
+  [ "$MOVED" -ge "$KILL_AT" ] && break
+  [ "$(jget "$P" status)" = completed ] && { echo "job completed before kill point; lower --kill-at" >&2; exit 1; }
+  sleep 0.2
+done
+
+# 2. SIGKILL
+kill_worker
+T_KILL=$(now_ms)
+P=$(progress)
+echo "KILLED at +$(( (T_KILL - T0) )) ms with movedCount=$(jget "$P" movedCount)"
+
+# 3. progress while the worker is down: still `running` until the lease expires, then `stalled`
+for i in $(seq 1 5); do
+  echo "  down +${i}s: $(line "$(progress)")"
+  sleep 1
+done
+
+# 4. restart after 5 s. The new worker can only re-claim once the dead worker's lease has expired
+#    (≤ LEASE_SECONDS after the last committed batch), so time-to-resume includes that wait.
+start_worker
+T_START=$(now_ms)
+echo "RESTARTED worker after $(( T_START - T_KILL )) ms of downtime"
+
+# 5. poll until completed
+RESUMED=""
+LAST_PRINT=0
+while :; do
+  P=$(progress)
+  if [ -z "$RESUMED" ] && [ $(( $(now_ms) - LAST_PRINT )) -ge 1000 ]; then
+    echo "  restarted +$(( ($(now_ms) - T_START) / 1000 ))s: $(line "$P")"; LAST_PRINT=$(now_ms)
+  fi
+  if [ -z "$RESUMED" ] && [ "$(jget "$P" health)" = running ] && [ "$(jget "$P" attemptCount)" -ge 2 ]; then
+    RESUMED=$(now_ms); echo "RESUMED (re-claimed, attempt $(jget "$P" attemptCount)) $(( RESUMED - T_START )) ms after restart"
+  fi
+  [ "$(jget "$P" status)" = completed ] && break
+  [ "$(jget "$P" status)" = failed ] && { echo "job FAILED: $P" >&2; exit 1; }
+  worker_alive || { echo "restarted worker exited unexpectedly" >&2; exit 1; }
+  check_deadline
+  sleep 0.2
+done
+T_DONE=$(now_ms)
+echo "COMPLETED: $(line "$P")"
+echo "time_to_resume_after_restart_ms=$(( ${RESUMED:-$T_DONE} - T_START ))"
+echo "kill_to_resume_ms=$(( ${RESUMED:-$T_DONE} - T_KILL ))"
+echo "total_wall_clock_ms=$(( T_DONE - T0 ))"
+
+# 6. correctness proof
+echo "verify-job.sql:"
+if [ "$MODE" = docker ]; then
+  docker compose exec -T postgres psql -U postgres -d bulk -v job_id="$JOB" -f - < scripts/verify-job.sql
+else
+  psql "$DATABASE_URL" -v job_id="$JOB" -f scripts/verify-job.sql
+fi
