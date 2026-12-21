@@ -98,37 +98,51 @@ export class BulkJobRepository {
   }
 
   /**
-   * Claim the oldest claimable job: queued, or processing with an EXPIRED lease (crash recovery).
+   * Claim the next job: an expired-lease job first (crash recovery: work already in flight), then queued jobs
+   * least-recently-served workspace first (fair scheduling), oldest first within a workspace.
    * Throws 23505 (uq_one_running_per_ws) when another claimer won the race for the same workspace.
    */
   async claim(db: Queryable, leaseSeconds: number): Promise<ClaimedRow | null> {
-    // Lease interval built from a parameter (no interpolation). attempt_count + 1 is the new fencing token.
-    // FOR UPDATE SKIP LOCKED: concurrent claimers never block each other, and a job whose row is locked
-    // by an in-flight batch transaction is skipped.
-    // NOT EXISTS (deviation from the original spec SQL, see DESIGN.md): a QUEUED job is blocked by ANY
-    // processing job of its workspace (live or expired); an expired job only by a live one. Otherwise an
-    // older queued job is picked ahead of a stalled one, hits uq_one_running_per_ws on every poll, and the
-    // stalled job is never resumed.
+    // picked — the candidate. FOR UPDATE OF j SKIP LOCKED: concurrent claimers never block each other, and a
+    //   job whose row is locked by an in-flight batch transaction is skipped (workspaces rows are not locked).
+    //   NOT EXISTS (liveness fix, see DESIGN.md): a QUEUED job is blocked by ANY processing job of its
+    //   workspace (live or expired); an expired job only by a live one. Otherwise an older queued job is picked
+    //   ahead of a stalled one, hits uq_one_running_per_ws on every poll, and the stalled job is never resumed.
+    //   ORDER BY: reclaims first; then workspaces never served (NULLS FIRST) or served longest ago; then age.
+    // claimed — lease from a parameter (no interpolation); attempt_count + 1 is the new fencing token. A new
+    //   attempt clears the previous attempt's error, but not the permanent snapshot-truncation note.
+    // served — stamps the workspace in the SAME statement, so the fairness order can never lag a claim.
     const r = await db.query<ClaimedRow>(
-      `UPDATE bulk_jobs
-       SET status        = 'processing',
-           locked_until  = now() + $1::int * interval '1 second',
-           attempt_count = attempt_count + 1,
-           started_at    = coalesce(started_at, now()),
-           -- a new attempt clears the previous attempt's error, but not the permanent truncation note
-           error         = CASE WHEN error = $2 THEN error ELSE NULL END
-       WHERE id = (
-         SELECT j.id FROM bulk_jobs j
+      `WITH picked AS (
+         SELECT j.id
+         FROM bulk_jobs j
+         JOIN workspaces w ON w.id = j.workspace_id
          WHERE (j.status = 'queued' OR (j.status = 'processing' AND j.locked_until < now()))
            AND NOT EXISTS (
              SELECT 1 FROM bulk_jobs a
              WHERE a.workspace_id = j.workspace_id AND a.id <> j.id
                AND a.status = 'processing'
                AND (j.status = 'queued' OR a.locked_until > now()))
-         ORDER BY j.created_at
-         FOR UPDATE SKIP LOCKED
-         LIMIT 1)
-       RETURNING id, workspace_id, target_stage, attempt_count`,
+         ORDER BY (j.status = 'processing') DESC, w.last_bulk_claim_at ASC NULLS FIRST, j.created_at
+         FOR UPDATE OF j SKIP LOCKED
+         LIMIT 1
+       ),
+       claimed AS (
+         UPDATE bulk_jobs b
+         SET status        = 'processing',
+             locked_until  = now() + $1::int * interval '1 second',
+             attempt_count = b.attempt_count + 1,
+             started_at    = coalesce(b.started_at, now()),
+             error         = CASE WHEN b.error = $2 THEN b.error ELSE NULL END
+         FROM picked
+         WHERE b.id = picked.id
+         RETURNING b.id, b.workspace_id, b.target_stage, b.attempt_count
+       ),
+       served AS (
+         UPDATE workspaces w SET last_bulk_claim_at = now()
+         FROM claimed c WHERE w.id = c.workspace_id
+       )
+       SELECT id, workspace_id, target_stage, attempt_count FROM claimed`,
       [leaseSeconds, SNAPSHOT_TRUNCATED],
     );
     return r.rows[0] ?? null;

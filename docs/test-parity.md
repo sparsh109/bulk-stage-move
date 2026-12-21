@@ -3,7 +3,7 @@
 Every test of the v1 suite mapped to its new file and name. The v1 list was saved from tag `v1-nest` before the port (`npm test -- --listTests` plus `--verbose`) and compared with a `--verbose` run of this branch.
 
 - v1 baseline: **114** tests in 15 files, all passing.
-- v2: **179** tests, all passing: every baseline test below plus **65** new ones.
+- v2: **182** tests, all passing: every baseline test below plus **68** new ones.
 - Deleted without a replacement: **none**. Renames are explained in the Notes column.
 
 What changed in how tests run (the behaviour under test did not change):
@@ -151,6 +151,10 @@ What changed in how tests run (the behaviour under test did not change):
 
 - submit is O(1) in the job size: 202 with the count seen at submit, and no items inserted
 
+**`worker/test/integration/shutdown.spec.ts`**
+
+- SIGTERM mid-batch: the batch commits, the lease is released, exit 0; the job completes later
+
 **`shared/test/db.spec.ts`**
 
 - commits on success and rolls back on throw
@@ -164,9 +168,11 @@ What changed in how tests run (the behaviour under test did not change):
 - emits numbered parameters only, in canonical order
 - empty filter → no predicates
 
-**`worker/test/integration/shutdown.spec.ts`**
+**`worker/test/integration/fairness.spec.ts`**
 
-- SIGTERM mid-batch: the batch commits, the lease is released, exit 0; the job completes later
+- A queues 3 jobs, B queues 1 later; one slot claims A1, B1, A2, A3 (B is not starved behind A)
+- the claim stamps the workspace as served in the same statement
+- an expired-lease reclaim is chosen before any queued job, even of a never-served workspace
 
 **`api/test/integration/shutdown.spec.ts`**
 
@@ -209,15 +215,6 @@ What changed in how tests run (the behaviour under test did not change):
 - slots that never finish → exit 1 after SHUTDOWN_TIMEOUT_MS, pool not awaited
 - is idempotent and a fatal trigger exits 1
 
-**`worker/test/unit/config.spec.ts`**
-
-- applies documented defaults
-- CRASH_AFTER_BATCHES is parsed when set
-
-**`api/test/unit/config.spec.ts`**
-
-- parses integers strictly
-
 **`shared/test/utils.spec.ts`**
 
 - carries status, code and exposure
@@ -228,6 +225,15 @@ What changed in how tests run (the behaviour under test did not change):
 **`scripts/test/smoke.spec.ts`**
 
 - scripts: reaches the test database
+
+**`worker/test/unit/config.spec.ts`**
+
+- applies documented defaults
+- CRASH_AFTER_BATCHES is parsed when set
+
+**`api/test/unit/config.spec.ts`**
+
+- parses integers strictly
 
 **`shared/test/domains.spec.ts`**
 
