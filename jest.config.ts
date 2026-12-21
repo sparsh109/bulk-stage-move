@@ -1,0 +1,20 @@
+import type { Config } from 'jest';
+
+const config: Config = {
+  rootDir: '.',
+  testEnvironment: 'node',
+  testMatch: ['<rootDir>/test/**/*.spec.ts'],
+  transform: { '^.+\\.ts$': ['ts-jest', { tsconfig: 'tsconfig.json' }] },
+  moduleFileExtensions: ['ts', 'js', 'json'],
+  moduleNameMapper: {
+    '^@app/db(|/.*)$': '<rootDir>/libs/db/src$1',
+    '^@app/domain(|/.*)$': '<rootDir>/libs/domain/src$1',
+  },
+  // Migrates the test database once; every spec then truncates per test.
+  globalSetup: '<rootDir>/test/helpers/global-setup.ts',
+  // Points DATABASE_URL at the test database before any module reads config.
+  setupFiles: ['<rootDir>/test/helpers/env.ts'],
+  testTimeout: 60000,
+};
+
+export default config;
