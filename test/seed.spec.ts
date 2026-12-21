@@ -91,3 +91,23 @@ describe('seed --profile=small', () => {
     expect(before.n).toBe(20000 + 2000 + 2500 + 3000 + 4000 + 5000);
   });
 });
+
+describe('seed --profile=full', () => {
+  // The benchmark dataset: 500,000 rows. Row numbers above ~271K overflow int4 in `g * 7919`, so this
+  // profile must be exercised for real, not just the small one.
+  it('large workspace: 500,000 rows, exactly 50,000 qualified/open', async () => {
+    await seed(TEST_DATABASE_URL, { profile: 'full', reset: true, log: quiet });
+    const r = await testPool().query<{ stage: string; n: number }>(
+      `SELECT stage, count(*)::int AS n FROM opportunities WHERE workspace_id = $1 GROUP BY stage`,
+      [LARGE_WS],
+    );
+    const counts = Object.fromEntries(r.rows.map((x) => [x.stage, x.n]));
+    expect(counts).toEqual(Object.fromEntries(STAGE_PERMILLE.map(([s, pm]) => [s, (500000 * pm) / 1000])));
+    const src = await testPool().query(
+      `SELECT count(*)::int AS n FROM opportunities
+       WHERE workspace_id = $1 AND stage = 'qualified' AND status = 'open'`,
+      [LARGE_WS],
+    );
+    expect(src.rows[0].n).toBe(50000);
+  }, 180000);
+});

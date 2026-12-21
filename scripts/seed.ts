@@ -85,7 +85,7 @@ export async function seed(databaseUrl: string, opts: SeedOptions): Promise<void
         ws.id,
         ws.name,
       ]);
-      // bucket = (g * 7919) % 1000: 7919 is prime and coprime with 1000, so every block of 1000
+      // bucket = (g * 7919) % 1000 in bigint (g * 7919 overflows int4 past ~271K rows): 7919 is prime and coprime with 1000, so every block of 1000
       // consecutive rows hits each bucket exactly once → exact per-stage proportions.
       await client.query(
         `INSERT INTO opportunities (workspace_id, name, value, status, owner_id, stage, created_at, updated_at)
@@ -98,12 +98,12 @@ export async function seed(databaseUrl: string, opts: SeedOptions): Promise<void
                   WHEN 'on_hold'     THEN CASE WHEN g % 5 = 0 THEN 'abandoned' ELSE 'open' END
                   ELSE 'open'
                 END,
-                ('00000000-0000-4000-8000-' || lpad(((g * 31) % 40)::text, 12, '0'))::uuid,  -- 40 owners
+                ('00000000-0000-4000-8000-' || lpad(((g::bigint * 31) % 40)::text, 12, '0'))::uuid,  -- 40 owners
                 s.stage,
                 t.created_at,
                 t.created_at
          FROM generate_series(1, $2::int) AS g
-         CROSS JOIN LATERAL (SELECT (g * 7919) % 1000 AS bucket) AS b
+         CROSS JOIN LATERAL (SELECT (g::bigint * 7919) % 1000 AS bucket) AS b
          CROSS JOIN LATERAL (SELECT ${stageCaseSql()} AS stage) AS s
          -- ~18 months back, skewed towards recent
          CROSS JOIN LATERAL (SELECT now() - (power(random(), 1.5) * interval '548 days') AS created_at) AS t`,
