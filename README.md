@@ -1,16 +1,42 @@
 # Bulk Stage Move
 
-A CRM "Opportunities" backend (NestJS + PostgreSQL) with one feature that matters: moving up to **50,000**
-opportunities to another pipeline stage **in the background** — idempotent, resumable after a crash,
-observable, correct under concurrent manual edits, and isolated from other workspaces.
+A CRM "Opportunities" backend (Express 5 + TypeScript + PostgreSQL) with one feature that matters: moving up
+to **50,000** opportunities to another pipeline stage **in the background** — idempotent, resumable after a
+crash, observable, correct under concurrent manual edits, and isolated from other workspaces.
 
 - **Design and trade-offs:** [DESIGN.md](DESIGN.md)
 - **Measured results:** [BENCHMARKS.md](BENCHMARKS.md)
+- **Test parity with the NestJS v1:** [docs/test-parity.md](docs/test-parity.md)
+
+**Why Express 5:** v1 was NestJS. Express 5 was chosen for explicit wiring and less framework magic in a
+correctness-focused service. Every dependency is constructed in one visible composition root
+(`api/src/bootstrap.ts`, `worker/src/bootstrap.ts`). There are no decorators or reflection, and tests build the
+same app that production runs.
 
 ## Requirements
 
 - Docker with Compose v2, **or**
 - Node.js 20+ and PostgreSQL (16 recommended; tested locally on 14.19 — see *Environment notes*).
+
+## Structure
+
+npm workspaces, one TypeScript project reference per package (`tsc -b shared api worker scripts`):
+
+```
+shared/    @bulk/shared   migrations, ALL SQL (src/repositories), domain types and rules, logger, errors
+api/       @bulk/api      Express 5: routes → controllers → services → repositories; middlewares; zod schemas
+worker/    @bulk/worker   plain Node: claim loop, snapshot phase, move phase, lifecycle
+scripts/   @bulk/scripts  migrate, seed, setup-local.sh, verify-job.sql, benchmarks (bench/)
+```
+
+Import rules, enforced by ESLint (`npm run lint`):
+
+- `shared` imports no other package. `api`, `worker` and `scripts` import only `shared`, never each other.
+- Controllers, routes and domains never import repositories: they go through a service.
+- Domains (`*/src/domains`) are pure: no `pg`, `express`, `fs` or network modules, and no implicit clock
+  (`Date.now()` / `new Date()`). Time is passed in.
+- No `console.*` in any `src/`: logging goes through pino. `process.env` is read only in each package's
+  `config/env.ts`, which validates it with zod at startup.
 
 ## Quick start (one command)
 
@@ -40,16 +66,24 @@ always talk to each other on `postgres:5432`, so nothing else changes:
 PG_HOST_PORT=5433 API_HOST_PORT=3100 docker compose up --build
 ```
 
-The `seed` service runs with `--if-empty`. Compose re-runs it every time `api` or `worker` is (re)started,
-for example by `docker compose start worker`, and it never touches existing data.
+Each service has its own image (`api/Dockerfile`, `worker/Dockerfile`, `scripts/Dockerfile` for `migrate` and
+`seed`; build context = repo root). `Dockerfile.test` runs the suite. The `seed` service runs with
+`--if-empty`. Compose re-runs it every time `api` or `worker` is (re)started, for example by
+`docker compose start worker`, and it never touches existing data.
 
 **Verified** with a clean `docker compose down -v --remove-orphans` followed by
 `PG_HOST_PORT=5433 API_HOST_PORT=3100 docker compose up --build`. Postgres became healthy, `migrate` and
-`seed` exited 0, `api` and `worker` came up, and `test` passed 114/114 with exit 0, then again with
-`docker compose run --rm test`. Also verified against the containers: a curl smoke test (create, move,
-list, submit, identical resubmit → same job with `Idempotent-Replayed: true`, completed);
-`kill-resume.sh --docker` (SIGKILL mid-job → `stalled` → restarted → completed, `verify-job.sql` 12/12);
-and `docker compose stop worker` mid-job (exit code 0, lease released, job completed after restart).
+`seed` exited 0, `api` (healthy) and `worker` came up, and `test` passed 183/183 with exit 0, then again with
+`docker compose run --rm test`. Also verified against the containers:
+
+- curl smoke test: create, move, list, submit, identical resubmit → same job with `Idempotent-Replayed: true`,
+  completed.
+- `kill-resume.sh --docker`: SIGKILL mid-job → `stalled` → restarted → completed, `verify-job.sql` 12/12.
+- `docker compose stop worker` mid-job: exit code 0, lease released, job completed after `start`.
+- `docker compose stop api` with a request in flight: 503 + `Retry-After` on open connections, the in-flight
+  request completed with 200, then `drained` → `pool_closed` → exit 0.
+- `docker compose up --scale worker=3`: five jobs in five workspaces completed across the workers.
+
 Machine: Apple M1 (8 cores, 16 GiB), macOS 26.5.1, Colima 0.10.3 (4 CPU / 6 GiB VM), Docker 29.10.2
 client / 29.5.2 engine, Docker Compose 5.8.1.
 
@@ -58,9 +92,10 @@ client / 29.5.2 engine, Docker Compose 5.8.1.
 ```bash
 npm run setup            # Node check, npm ci, find/create Postgres DBs bulk + bulk_test, write .env, migrate, seed small
 npm test                 # full suite (real Postgres, --runInBand)
-npm run build
+npm run build            # tsc -b shared api worker scripts
 npm run start:api        # PORT from .env / env, default 3000
 npm run start:worker     # in another terminal
+npm run lint && npm run typecheck
 ```
 
 `npm run setup` is idempotent. It uses, in order: a working `DATABASE_URL` already in `.env`; Docker
@@ -75,11 +110,12 @@ npm run seed -- --profile=full --reset      # Large: 500,000 + 5 small workspace
 npm run seed -- --profile=small --if-empty  # seed only if empty; otherwise exit 0 untouched (used by compose)
 
 # inside compose, e.g. to reset the dev database:
-docker compose run --rm --no-deps seed npm run seed -- --profile=small --reset
+docker compose run --rm --no-deps seed node scripts/dist/seed.js --profile=small --reset
 ```
 
 The seed is generated inside Postgres (`generate_series`, `setseed(0.42)`), so values are reproducible.
-It uses fixed workspace IDs:
+It runs in one transaction: Ctrl-C rolls everything back and exits 130 (SIGTERM: 143). It uses fixed
+workspace IDs:
 
 | Workspace | ID | Rows |
 |---|---|---|
@@ -96,19 +132,22 @@ write into a workspace that already has rows.
 npm test
 ```
 
-Each spec file opens with a comment naming the safety mechanism it proves, and what breaks without it.
+Jest projects per package, run in band against a real Postgres (`bulk_test`). Each spec file opens with a
+comment naming the safety mechanism it proves, and what breaks without it.
 
 | Spec | Proves |
 |---|---|
-| `idempotency` | 20 parallel identical submits → one job, all 202; replay header; new job after completion; canonical equivalence; 422 cap leaves nothing |
-| `resume` | real worker process SIGKILLed **mid-transaction** of batch 4 → exactly 3 batches visible → `stalled` → resumed, `verify-job.sql` passes; SIGTERM is graceful |
-| `fencing` | a zombie with an old token writes nothing after a re-claim |
-| `concurrent-edit` | manual moves after the snapshot are skipped (deterministic) and never overwritten under a real race |
-| `overlap` | two overlapping jobs → each record gets exactly one bulk transition |
-| `isolation` | one running job per workspace (also under racing claimers); stalled jobs are never starved; attempt cap; 404 across workspaces |
-| `job-runner` | lock_timeout is retried with back-off; give-up releases the lease; stop between batches; non-transient errors |
-| `progress`, `job-health` | progress reflects committed state; all six health states |
-| `foundation`, `migrations`, `seed`, `canonicalize`, `config` | Part 1, schema/indexes, seed exactness, hashing, config validation |
+| `api/…/idempotency` | 20 parallel identical submits → one job, all 202; replay header; new job after completion; canonical equivalence; 422 cap leaves nothing; submit inserts no items |
+| `worker/…/resume` | real worker process SIGKILLed **mid-transaction** of batch 4 → exactly 3 batches visible → `stalled` → resumed, `verify-job.sql` passes |
+| `worker/…/snapshot` | SIGKILL mid-chunk 3 → cursor shows exactly 2 chunks → resumed, no duplicates; cutoff (rows created after submit never move); edit-before-read; truncation at the cap |
+| `worker/…/fencing` | a zombie with an old token writes nothing after a re-claim |
+| `worker/…/concurrent-edit` | manual moves after the snapshot are skipped (deterministic) and never overwritten under a real race |
+| `worker/…/overlap` | two overlapping jobs → each record gets exactly one bulk transition |
+| `worker/…/isolation`, `fairness` | one running job per workspace (also under racing claimers); stalled jobs never starved; attempt cap; least-recently-served workspace first; reclaims before queued jobs |
+| `worker/…/job-runner` | lock_timeout retried with back-off; give-up releases the lease; abort between batches; non-transient errors |
+| `api/…/shutdown`, `worker/…/shutdown`, `scripts/…/signals` | 503 + drain + exit 0; current batch commits and the lease is released; scripts roll back and exit 130/143 |
+| `api/…/progress`, `bulk-job.health` | progress reflects committed state; phases; all six health states |
+| `foundation`, `http`, `isolation` (api), `migrations`, `seed`, `request-hash`, `config` | Part 1, error mapping, 404 across workspaces, schema/indexes, seed exactness, hashing, config validation |
 
 ## Benchmarks
 
@@ -123,15 +162,17 @@ bash scripts/bench/hardware.sh
 psql "$DATABASE_URL" -v job_id=<uuid> -f scripts/verify-job.sql                            # correctness proof for one job
 ```
 
-`bench:kill --local` starts and kills its own worker, so stop any other worker first.
+`bench:kill --local` starts and kills its own worker, so stop any other worker first. After the kill it
+polls until the job shows `stalled` (the lease has expired), then restarts the worker. Ctrl-C during
+`bench:bulk` or `bench:load` prints the partial results collected so far.
 
 ## API
 
-Every request needs the header `X-Workspace-Id: <uuid>`. A missing or invalid header returns
-400 `INVALID_WORKSPACE_HEADER`; an unknown workspace returns 404 `WORKSPACE_NOT_FOUND`. A resource from
-another workspace is a **404**, never a 403. Errors look like `{ "error": { "code", "message" } }`. Money
-is accepted as a number or a decimal string and returned as a string (`"1250.00"`). Timestamps are
-ISO-8601 UTC.
+Every request to `/opportunities` and `/bulk-jobs` needs the header `X-Workspace-Id: <uuid>`. A missing or
+invalid header returns 400 `INVALID_WORKSPACE_HEADER`; an unknown workspace returns 404
+`WORKSPACE_NOT_FOUND`. A resource from another workspace is a **404**, never a 403. Errors look like
+`{ "error": { "code", "message" } }`. Money is accepted as a number or a decimal string and returned as a
+string (`"1250.00"`). Timestamps are ISO-8601 UTC.
 
 ```bash
 WS=11111111-1111-4111-8111-111111111111
@@ -143,8 +184,10 @@ API=http://localhost:3000
 | `POST` | `/opportunities` | `{ name, value, ownerId, stage?="new_lead", status?="open" }` → 201. Creates no transition. |
 | `PATCH` | `/opportunities/:id/stage` | `{ toStage }` → 200. Manual move: always wins, bumps `version`, writes a `manual` transition. Moving to the current stage is a no-op. |
 | `GET` | `/opportunities?stage=&limit=50&cursor=` | Keyset pagination (`limit` ≤ 200; `cursor` = last id) → `{ items, nextCursor }` |
-| `POST` | `/bulk-jobs` | `{ filter, targetStage }` → **202** for a new job *and* for a replay (`Idempotent-Replayed: true`). 422 `FILTER_TOO_BROAD` above 50,000. |
-| `GET` | `/bulk-jobs/:id` | Progress plus `health` ∈ queued · waiting · running · stalled · completed · failed |
+| `POST` | `/bulk-jobs` | `{ filter, targetStage }` → **202** for a new job *and* for a replay (`Idempotent-Replayed: true`). 422 `FILTER_TOO_BROAD` above `MAX_BULK_SIZE` (50,000). |
+| `GET` | `/bulk-jobs/:id` | Progress plus `phase` and `health` ∈ queued · waiting · running · stalled · completed · failed |
+| `GET` | `/healthz` | Liveness: always `200 {"status":"ok"}` while the process runs. No workspace header. |
+| `GET` | `/readyz` | Readiness: `200 {"status":"ready"}`; `503 {"status":"shutting_down"}` once shutdown has started. |
 
 ```bash
 # list
@@ -162,54 +205,103 @@ curl -s -i -XPOST "$API/bulk-jobs" -H "X-Workspace-Id: $WS" -H 'content-type: ap
 curl -s "$API/bulk-jobs/<jobId>" -H "X-Workspace-Id: $WS"
 ```
 
-Example `GET /bulk-jobs/:id` response:
+Submit is O(1) in the job size: it inserts the job row and runs a bounded count (`LIMIT cap + 1`), and the
+worker captures the matching set afterwards (the **snapshot phase**). The 202 body's `totalCount` is the
+count at submit. Example `GET /bulk-jobs/:id` response while moving:
 
 ```json
-{ "jobId": "…", "workspaceId": "…", "status": "processing", "health": "running",
+{ "jobId": "…", "workspaceId": "…", "status": "processing", "phase": "moving", "health": "running",
   "targetStage": "proposal_sent", "filter": { "stage": "qualified", "status": "open" },
-  "totalCount": 50000, "movedCount": 29880, "skippedCount": 120, "remainingCount": 20000,
+  "totalCount": 50000, "matchedAtSubmit": 50000, "snapshottedCount": 50000,
+  "movedCount": 29880, "skippedCount": 120, "remainingCount": 20000,
   "attemptCount": 1, "itemsPerSecond": 812.4, "createdAt": "…", "startedAt": "…",
   "lastProgressAt": "…", "leaseExpiresAt": "…", "completedAt": null, "blockedByJobId": null, "error": null }
 ```
 
+- `phase` is `snapshotting` while the worker captures the set, `moving` after it, `null` when the job is
+  queued or finished.
+- While snapshotting, `totalCount` is `matchedAtSubmit`, `snapshottedCount` grows, and `remainingCount` is
+  `null`. Once the snapshot is done, `totalCount` is the number of captured items and is final.
+
 **A half-applied job** has `status: processing`. Some opportunities are already in the target stage and
 the rest are in their old stages, and the counts cover committed batches only. Each 500-item batch is
 atomic; the 50K operation as a whole is not. After a crash the job shows `stalled` once the lease expires,
-and any worker resumes it from the `pending` items.
+and any worker resumes it from the snapshot cursor or the `pending` items.
+
+## Graceful shutdown
+
+- **api** (SIGTERM / SIGINT): `/readyz` turns 503 and every new request gets
+  `503 {"error":{"code":"SERVICE_UNAVAILABLE",…}}` with `Retry-After: 5` and `Connection: close` (each one is
+  logged at `warn`). The server stops accepting connections, waits for in-flight requests, closes the pool
+  and exits **0**. After `SHUTDOWN_TIMEOUT_MS` (25 s) it closes the remaining connections and exits **1**.
+  Once the listener is closed, brand-new TCP connections are refused by the OS: the 503 applies to requests
+  on already-open keep-alive connections and to anything that reaches the app during the drain, which is the
+  normal case behind a load balancer that has stopped routing on readiness.
+- **worker**: stops claiming, lets the current batch or snapshot chunk commit, releases its lease (the job is
+  immediately claimable by another worker), closes the pool and exits **0**. If the timeout is hit it exits
+  **1** without waiting; the lease simply expires and the job is re-claimed — still safe.
+- **scripts**: `migrate` and `seed` run in a transaction that rolls back on a signal, then exit 130 (SIGINT)
+  or 143 (SIGTERM).
+- An uncaught exception or unhandled rejection is logged at `fatal`, triggers the same graceful shutdown, and
+  exits **1**.
+
+Compose gives `api` and `worker` `stop_grace_period: 30s`, longer than `SHUTDOWN_TIMEOUT_MS`.
+
+## Logging
+
+pino JSON on stdout in every service (`service: api | worker | migrate | seed`). `LOG_LEVEL` sets the level
+(default `info`); `LOG_PRETTY=true` switches to human-readable output for local development.
+
+- **api:** pino-http logs one line per request with method, url, status and response time. Each request has an
+  id: the incoming `X-Request-Id` header if present (≤ 128 chars), otherwise a new UUID. It is returned as the
+  `X-Request-Id` response header, including on errors. 5xx responses are logged with the error; 4xx at `warn`
+  without internals. Clients never see stack traces or SQL.
+- **worker:** every line carries `jobId`, `workspaceId`, the fencing `token` and the `phase`. Batch and chunk
+  lines add counts and durations.
 
 ## Configuration
 
 | Env var | Default | Used by | Meaning |
 |---|---|---|---|
-| `DATABASE_URL` | `postgres://postgres:postgres@localhost:5432/bulk` | both | |
+| `DATABASE_URL` | `postgres://postgres:postgres@localhost:5432/bulk` | all | |
 | `TEST_DATABASE_URL` | `…/bulk_test` | tests | |
+| `LOG_LEVEL` | `info` | all | pino level (`fatal` … `trace`, `silent`) |
+| `LOG_PRETTY` | `false` | api, worker | human-readable logs |
 | `PORT` | `3000` | api | |
 | `API_DB_POOL_MAX` | `20` | api | API pool size |
-| `MAX_BULK_SIZE` | `50000` | api | Snapshot cap; more → 422 |
-| `SNAPSHOT_STATEMENT_TIMEOUT_MS` | `15000` | api | `statement_timeout` for the submit transaction |
+| `MAX_BULK_SIZE` | `50000` | api, worker | Cap: submit → 422 above it; the snapshot never grows past it |
+| `SNAPSHOT_COUNT_TIMEOUT_MS` | `15000` | api | `statement_timeout` for the submit transaction (insert + bounded count) |
+| `SHUTDOWN_TIMEOUT_MS` | `25000` | api, worker | Drain limit before a forced exit 1 |
 | `WORKER_CONCURRENCY` | `4` | worker | Slot loops per worker process (global cap = replicas × this) |
 | `WORKER_DB_POOL_MAX` | `WORKER_CONCURRENCY + 1` | worker | Separate, small pool |
 | `POLL_INTERVAL_MS` | `1000` | worker | Idle poll interval |
-| `BATCH_SIZE` | `500` | worker | Items per batch transaction |
-| `BATCH_PAUSE_MS` | `50` | worker | Sleep between batches (pacing) |
-| `LEASE_SECONDS` | `30` | worker | Job lease, renewed by every batch |
+| `SNAPSHOT_CHUNK_SIZE` | `2000` | worker | Opportunities read per snapshot chunk (one transaction each) |
+| `BATCH_SIZE` | `500` | worker | Items per move batch transaction |
+| `BATCH_PAUSE_MS` | `50` | worker | Sleep between batches and between snapshot chunks (pacing) |
+| `LEASE_SECONDS` | `30` | worker | Job lease, renewed by every batch and chunk |
 | `MAX_ATTEMPTS` | `5` | worker | Claims allowed before the job → `failed` |
-| `BATCH_LOCK_TIMEOUT_MS` | `2000` | worker | `lock_timeout` per batch |
-| `BATCH_STATEMENT_TIMEOUT_MS` | `10000` | worker | `statement_timeout` per batch; must be < lease (checked at startup) |
+| `BATCH_LOCK_TIMEOUT_MS` | `2000` | worker | `lock_timeout` per batch / chunk |
+| `BATCH_STATEMENT_TIMEOUT_MS` | `10000` | worker | `statement_timeout` per batch / chunk; must be < lease (checked at startup) |
 | `BATCH_MAX_TRANSIENT_RETRIES` | `10` | worker | Consecutive transient failures before releasing the lease |
 | `CRASH_AFTER_BATCHES` | unset | worker | **Test only:** SIGKILL itself before COMMIT of batch N+1 |
+| `CRASH_DURING_SNAPSHOT_AFTER_CHUNKS` | unset | worker | **Test only:** SIGKILL itself before COMMIT of snapshot chunk N+1 |
+| `PG_HOST_PORT`, `API_HOST_PORT` | `5432`, `3000` | compose | Published host ports (see *Quick start*) |
+
+An invalid value stops the process at startup with a message naming the variable.
 
 ## Implemented / not implemented
 
 **Implemented:** workspace guard; create, manual move and list opportunities; bulk submit with server-side
-idempotency, snapshot and 50K cap; worker with lease, fencing, version guard, pacing, retries, graceful
-shutdown and crash recovery; progress with health; deterministic seed; tests; benchmark scripts; Docker.
+idempotency, O(1) submit and the 50K cap; worker with a chunked, resumable snapshot phase, lease, fencing,
+version guard, pacing, retries and crash recovery; fair scheduling across workspaces; graceful shutdown with
+503 draining for api, worker and scripts; health and readiness endpoints; structured logging with request
+ids; progress with phase and health; deterministic seed; tests; benchmark scripts; per-package Docker images.
 
 **Not implemented (out of scope by design):** UI · authentication · board/pipeline summaries, per-stage
 counts, value rollups · filtering/sorting beyond the documented filter · downstream automation events ·
 deployment/CI/Kubernetes · custom fields, contacts, notes, tasks · exhaustive validation/error taxonomy ·
 message queues (SQS/Kafka/Redis) · **cancel endpoint** · **client `Idempotency-Key`** · **per-workspace
-pipelines** · opportunity deletion.
+pipelines** · opportunity deletion · several workers on one job (range splitting).
 
 ## Assumptions
 
@@ -217,20 +309,23 @@ pipelines** · opportunity deletion.
 2. "Date range" filters on `created_at`: `createdFrom` inclusive, `createdTo` exclusive. Only **absolute** ISO-8601 date-times with an explicit offset (`Z` or `±hh:mm`) are accepted, so a filter never depends on server time zone or "now".
 3. Value range bounds are inclusive.
 4. A bulk filter must contain at least one field. `filter.stage` equal to `targetStage` is rejected (a no-op job).
-5. A filter matching more than 50,000 opportunities is rejected with 422 and no job is created; the user narrows the filter.
+5. A filter matching more than 50,000 opportunities at submit is rejected with 422 and no job is created; the user narrows the filter. A filter matching nothing creates a job that is immediately `completed` with `totalCount: 0`.
 6. Opportunities already in the target stage are excluded from the snapshot.
 7. A job ends `completed` with `skippedCount ≥ 0`. `failed` is reserved for job-level failure after `MAX_ATTEMPTS`.
-8. Manual moves are last-writer-wins for users. Bulk never overwrites a change made after its snapshot.
+8. Manual moves are last-writer-wins for users. Bulk never overwrites a change made after the row was snapshotted.
 9. A manual move to the current stage is a no-op (200, no transition, no version bump).
 10. Opportunity deletion is out of scope (hence no FK from items to opportunities).
 11. No authentication: `X-Workspace-Id` is trusted once the workspace is known to exist.
 12. Idempotency without a client key: identical *active* requests dedupe; an identical request after completion creates a new job.
 13. A non-UUID `:id` in a path is reported as 404 (it cannot exist), not 400.
 14. Each re-claim increments `attempt_count`, including after a graceful release (SIGTERM), so `MAX_ATTEMPTS` counts claims, not crashes.
+15. **Snapshot semantics with a cutoff:** a job moves the opportunities that existed at submission (`created_at <= snapshot_cutoff`) and match the filter *when the worker reads their chunk*. Records created after submit are never moved. A record edited out of the filter before its chunk is read is not moved; one edited after is skipped by the version guard. `totalCount` is final only once `phase` becomes `moving`.
+16. **Truncated at the cap:** if rows moved *into* the filter between submit and the snapshot and the set would exceed `MAX_BULK_SIZE`, the snapshot stops at the cap. The job still completes, and its `error` field reads `snapshot truncated at cap`.
+17. **Fair scheduling:** expired-lease reclaims are picked first; then queued jobs from the workspace served least recently (never-served first), then oldest job. Fairness is per claim, not per row: a workspace's running job keeps its slot until it finishes, and there is no preemption.
 
 ## Environment notes (authoring machine)
 
 - The compose path was verified end to end on Colima. See *Quick start* for the exact command, results
   and versions.
 - The non-Docker tests and the benchmarks in BENCHMARKS.md ran against Homebrew **PostgreSQL 14.19** on the
-  host. Compose uses **PostgreSQL 16**, where the same suite passes (114/114).
+  host. Compose uses **PostgreSQL 16**, where the same suite passes (183/183).
