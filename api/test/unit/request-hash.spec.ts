@@ -3,11 +3,12 @@
  * operations do not). Without canonicalisation, `valueMin: 100` vs `"100.00"` or a different key order
  * would hash differently and a client retry could create a second job.
  */
-import { canonicalizeFilter, requestHash } from '../apps/api/src/bulk-jobs/canonicalize';
+import { BulkJobService } from '../../src/services/bulk-job.service';
 
 const WS = '11111111-1111-4111-8111-111111111111';
+const { canonicalizeFilter, requestHash } = BulkJobService;
 
-describe('canonicalizeFilter', () => {
+describe('BulkJobService.canonicalizeFilter', () => {
   it('normalises money to 2-decimal strings without floating point', () => {
     expect(canonicalizeFilter({ valueMin: 100, valueMax: '100.5' })).toEqual({
       valueMin: '100.00',
@@ -37,8 +38,8 @@ describe('canonicalizeFilter', () => {
   });
 });
 
-describe('requestHash', () => {
-  const h = (filter: Record<string, unknown>, target = 'proposal_sent', ws = WS) =>
+describe('BulkJobService.requestHash', () => {
+  const h = (filter: Parameters<typeof canonicalizeFilter>[0], target = 'proposal_sent', ws = WS) =>
     requestHash(ws, canonicalizeFilter(filter), target);
 
   it('{valueMin: 100} and {valueMin: "100.00"} hash equal', () => {

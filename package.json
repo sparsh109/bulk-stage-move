@@ -17,7 +17,7 @@
     "migrate": "tsx scripts/src/migrate.ts",
     "seed": "tsx scripts/src/seed.ts",
     "setup": "bash scripts/setup-local.sh",
-    "start:api": "node dist/apps/api/main.js",
+    "start:api": "node api/dist/bootstrap.js",
     "start:worker": "node dist/apps/worker/main.js",
     "bench:bulk": "tsx scripts/bench/bulk-run.ts",
     "bench:load": "tsx scripts/bench/interactive-load.ts",

@@ -6,3 +6,4 @@ export * from './utils/errors';
 export * from './utils/pg-errors';
 export * from './utils/sleep';
 export * from './utils/logger';
+export * from './utils/uuid';

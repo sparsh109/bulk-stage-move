@@ -2,36 +2,35 @@
  * Proves: GET /bulk-jobs/:id reflects COMMITTED state (counters written in the same transaction as each
  * batch) and derives health from DB time; another workspace's job is a 404 (existence never leaks).
  */
-import { INestApplication } from '@nestjs/common';
+import type { Express } from 'express';
 import request from 'supertest';
-import { Pool } from 'pg';
-import { runBatch } from '../apps/worker/src/batch-processor';
-import { claimJob, failJob } from '../apps/worker/src/job-claimer';
-import { createTestApp } from './helpers/app';
-import { closeTestPool, resetDb, testPool } from './helpers/db';
-import { createWorkspace, insertOpportunities } from './helpers/fixtures';
-import { expireLease, runToCompletion, workerCfg } from './helpers/jobs';
+import {
+  claimNext,
+  closeTestPool,
+  createWorkspace,
+  expireLease,
+  failJob,
+  insertOpportunities,
+  resetDb,
+  runJobToCompletion,
+  runOneBatch,
+  testPool,
+} from '@bulk/shared/fixtures';
+import { buildTestApp } from '../helpers/app';
 
-let app: INestApplication;
-let pool: Pool;
-beforeAll(async () => {
-  app = await createTestApp();
-  pool = testPool();
+// Jobs are driven by the repository-level job driver (same fenced batch transaction as the worker).
+let app: Express;
+const pool = testPool;
+beforeAll(() => {
+  app = buildTestApp();
 });
 afterAll(async () => {
-  await app.close();
   await closeTestPool();
 });
 beforeEach(resetDb);
-
-const cfg = workerCfg({ BATCH_SIZE: 100 });
-const get = (ws: string, id: string) =>
-  request(app.getHttpServer()).get(`/bulk-jobs/${id}`).set('X-Workspace-Id', ws);
+const get = (ws: string, id: string) => request(app).get(`/bulk-jobs/${id}`).set('X-Workspace-Id', ws);
 const submit = async (ws: string, filter: object, targetStage = 'proposal_sent') => {
-  const r = await request(app.getHttpServer())
-    .post('/bulk-jobs')
-    .set('X-Workspace-Id', ws)
-    .send({ filter, targetStage });
+  const r = await request(app).post('/bulk-jobs').set('X-Workspace-Id', ws).send({ filter, targetStage });
   expect(r.status).toBe(202);
   return r.body.jobId as string;
 };
@@ -66,13 +65,13 @@ describe('GET /bulk-jobs/:id', () => {
       error: null,
     });
 
-    const owner = await claimJob(pool, cfg);
-    await pool.query(
+    const owner = await claimNext();
+    await pool().query(
       `UPDATE opportunities SET version = version + 1 WHERE id IN (
       SELECT opportunity_id FROM bulk_job_items WHERE job_id = $1 ORDER BY opportunity_id LIMIT 3)`,
       [id],
     );
-    await runBatch(pool, owner!, cfg);
+    await runOneBatch(owner!);
     const r = await get(ws, id);
     expect(r.body).toMatchObject({
       status: 'processing',
@@ -87,7 +86,7 @@ describe('GET /bulk-jobs/:id', () => {
     });
     expect(r.body.itemsPerSecond).toBeGreaterThan(0);
 
-    await runToCompletion(pool, owner!, cfg);
+    await runJobToCompletion(owner!);
     const done = await get(ws, id);
     expect(done.body).toMatchObject({
       status: 'completed',
@@ -107,7 +106,7 @@ describe('GET /bulk-jobs/:id', () => {
     await insertOpportunities(ws, 20, { stage: 'contacted' });
     const first = await submit(ws, { stage: 'qualified' });
     const second = await submit(ws, { stage: 'contacted' });
-    await claimJob(pool, cfg);
+    await claimNext();
     const r = await get(ws, second);
     expect(r.body).toMatchObject({ status: 'queued', health: 'waiting', blockedByJobId: first });
     expect((await get(ws, first)).body).toMatchObject({ health: 'running', blockedByJobId: null });
@@ -117,7 +116,7 @@ describe('GET /bulk-jobs/:id', () => {
     const ws = await createWorkspace();
     await insertOpportunities(ws, 20, { stage: 'qualified' });
     const id = await submit(ws, { stage: 'qualified' });
-    await claimJob(pool, cfg);
+    await claimNext();
     await expireLease(id);
     expect((await get(ws, id)).body).toMatchObject({ status: 'processing', health: 'stalled' });
   });
@@ -126,8 +125,8 @@ describe('GET /bulk-jobs/:id', () => {
     const ws = await createWorkspace();
     await insertOpportunities(ws, 20, { stage: 'qualified' });
     const id = await submit(ws, { stage: 'qualified' });
-    const owner = await claimJob(pool, cfg);
-    await failJob(pool, id, owner!.token, 'max attempts exceeded');
+    const owner = await claimNext();
+    await failJob(owner!, 'max attempts exceeded');
     expect((await get(ws, id)).body).toMatchObject({
       status: 'failed',
       health: 'failed',

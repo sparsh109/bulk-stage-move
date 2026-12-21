@@ -7,28 +7,34 @@
  *  - Canonicalisation: the same filter written differently dedupes.
  *  - Snapshot cap: a filter wider than MAX_BULK_SIZE is rejected with 422 and leaves no job behind.
  */
-import { INestApplication } from '@nestjs/common';
+import type { Express } from 'express';
 import request from 'supertest';
-import { createTestApp } from './helpers/app';
-import { closeTestPool, resetDb, testPool } from './helpers/db';
-import { createWorkspace, insertOpportunities, OWNER_A, OWNER_B } from './helpers/fixtures';
+import {
+  closeTestPool,
+  createWorkspace,
+  insertOpportunities,
+  OWNER_A,
+  OWNER_B,
+  resetDb,
+  testPool,
+} from '@bulk/shared/fixtures';
+import { buildTestApp } from '../helpers/app';
 
 const CAP = 1000;
-let app: INestApplication;
+let app: Express;
 const statuses: number[] = [];
 
-beforeAll(async () => {
-  app = await createTestApp({ MAX_BULK_SIZE: CAP });
+beforeAll(() => {
+  app = buildTestApp({ MAX_BULK_SIZE: CAP });
 });
 afterAll(async () => {
   expect(statuses).not.toContain(409); // never 409 anywhere in this file
-  await app.close();
   await closeTestPool();
 });
 beforeEach(resetDb);
 
 const submit = async (ws: string, body: object) => {
-  const r = await request(app.getHttpServer()).post('/bulk-jobs').set('X-Workspace-Id', ws).send(body);
+  const r = await request(app).post('/bulk-jobs').set('X-Workspace-Id', ws).send(body);
   statuses.push(r.status);
   return r;
 };
