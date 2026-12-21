@@ -18,6 +18,7 @@ export function spawnWorker(env: Record<string, string>): SpawnedWorker {
     env: {
       ...process.env,
       DATABASE_URL: TEST_DATABASE_URL,
+      TSX_TSCONFIG_PATH: path.join(ROOT, 'tsconfig.legacy.json'),
       WORKER_CONCURRENCY: '1',
       BATCH_SIZE: '100',
       BATCH_PAUSE_MS: '0',

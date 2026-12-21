@@ -1,33 +1,22 @@
 {
+  // Typecheck / jest / tsx view of the whole repo: maps @bulk/shared to its SOURCE so tests and dev runs
+  // never need a prior build. Production builds use each package's tsconfig.json (project references).
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "module": "commonjs",
-    "moduleResolution": "node",
-    "target": "ES2022",
-    "lib": ["ES2022"],
+    "composite": false,
     "declaration": false,
-    "removeComments": false,
-    "emitDecoratorMetadata": true,
-    "experimentalDecorators": true,
-    "allowSyntheticDefaultImports": true,
-    "esModuleInterop": true,
-    "resolveJsonModule": true,
-    "sourceMap": true,
-    "outDir": "./dist",
-    "baseUrl": "./",
-    "incremental": false,
-    "skipLibCheck": true,
-    "strict": true,
-    "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true,
-    "forceConsistentCasingInFileNames": true,
+    "declarationMap": false,
+    "noEmit": true,
+    "baseUrl": ".",
     "types": ["node", "jest"],
     "paths": {
-      "@app/db": ["libs/db/src"],
-      "@app/db/*": ["libs/db/src/*"],
-      "@app/domain": ["libs/domain/src"],
-      "@app/domain/*": ["libs/domain/src/*"]
+      "@bulk/shared": ["shared/src/index.ts"],
+      "@bulk/shared/repositories": ["shared/src/repositories/index.ts"],
+      "@bulk/shared/fixtures": ["shared/test/fixtures/index.ts"]
     }
   },
-  "include": ["apps/**/*.ts", "libs/**/*.ts", "scripts/**/*.ts", "test/**/*.ts", "jest.config.ts"],
-  "exclude": ["node_modules", "dist"]
+  "include": [
+    "shared/src", "shared/test", "api/src", "api/test", "worker/src", "worker/test",
+    "scripts/src", "scripts/test", "*/jest.config.ts", "jest.config.ts", "jest.preset.ts"
+  ]
 }

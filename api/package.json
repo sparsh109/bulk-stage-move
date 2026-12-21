@@ -1,0 +1,21 @@
+{
+  "name": "@bulk/api",
+  "version": "1.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "dist/bootstrap.js",
+  "scripts": {
+    "build": "tsc -b",
+    "test": "jest --runInBand"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "pino-http": "^11.0.0",
+    "zod": "^3.25.76",
+    "@bulk/shared": "1.0.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6"
+  }
+}

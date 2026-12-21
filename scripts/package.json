@@ -1,0 +1,17 @@
+{
+  "name": "@bulk/scripts",
+  "version": "1.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "dist/seed.js",
+  "scripts": {
+    "build": "tsc -b",
+    "test": "jest --runInBand"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "pg": "^8.23.1",
+    "zod": "^3.25.76",
+    "@bulk/shared": "1.0.0"
+  }
+}

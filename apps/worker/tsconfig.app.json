@@ -1,5 +1,5 @@
 {
-  "extends": "../../tsconfig.json",
+  "extends": "../../tsconfig.legacy.json",
   "compilerOptions": {
     "declaration": false,
     "outDir": "../../dist/apps/worker",
