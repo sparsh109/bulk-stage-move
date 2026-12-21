@@ -3,3 +3,5 @@ dist/
 .env
 coverage/
 *.log
+# raw benchmark outputs (incl. worker/api logs) are deliverables
+!bench-results/**/*.log
