@@ -4,7 +4,7 @@
  * Default request: { filter: { stage: "qualified", status: "open" }, targetStage: "proposal_sent" }
  * (exactly 50,000 items on the full profile, 2,000 on the small one).
  */
-import { arg, fmt, http, LARGE_WS, sleep, writeOut } from './lib';
+import { arg, fmt, http, interruptSignal, LARGE_WS, sleep, writeOut } from './lib';
 
 export interface BulkResult {
   jobId: string;
@@ -27,6 +27,8 @@ export async function runBulk(opts: {
   pollMs?: number;
   log?: (s: string) => void;
   body?: unknown;
+  /** Aborted → stop polling and return the progress so far (status 'interrupted'). */
+  signal?: AbortSignal;
 }): Promise<BulkResult> {
   const log = opts.log ?? ((s: string) => console.log(s));
   const body = opts.body ?? { filter: { stage: 'qualified', status: 'open' }, targetStage: 'proposal_sent' };
@@ -50,13 +52,16 @@ export async function runBulk(opts: {
         `${String(done).padStart(6)}/${p.totalCount} moved=${p.movedCount} skipped=${p.skippedCount} ` +
         `ips=${p.itemsPerSecond ?? '-'}`,
     );
-    if (p.status === 'completed' || p.status === 'failed') {
+    if (p.status === 'completed' || p.status === 'failed' || opts.signal?.aborted) {
       const wallClockMs = performance.now() - t0;
       const processingSeconds =
         p.startedAt && p.completedAt ? (Date.parse(p.completedAt) - Date.parse(p.startedAt)) / 1000 : null;
       return {
         jobId,
-        status: p.status,
+        status:
+          opts.signal?.aborted && p.status !== 'completed' && p.status !== 'failed'
+            ? 'interrupted'
+            : p.status,
         totalCount: p.totalCount,
         movedCount: p.movedCount,
         skippedCount: p.skippedCount,
@@ -76,7 +81,7 @@ export async function runBulk(opts: {
 if (require.main === module) {
   const api = arg('api', process.env.API_URL ?? 'http://localhost:3000')!;
   const ws = arg('ws', LARGE_WS)!;
-  runBulk({ api, ws }).then(
+  runBulk({ api, ws, signal: interruptSignal() }).then(
     (r) => {
       console.log('\nRESULT ' + JSON.stringify(r, null, 2));
       writeOut(arg('out'), 'bulk-run.json', r);

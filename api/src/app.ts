@@ -17,7 +17,7 @@ export interface HttpAppDeps {
   workspaces: WorkspaceRepository;
   opportunityController: OpportunityController;
   bulkJobController: BulkJobController;
-  /** Runs first in the chain (graceful shutdown); a pass-through when absent. */
+  /** shutdown.middleware: runs first in the chain (graceful shutdown); a pass-through when absent. */
   gate?: RequestHandler;
   isReady?: () => boolean;
 }

@@ -8,6 +8,7 @@ import {
 import type { Pool } from 'pg';
 import { loadWorkerConfig, WorkerConfig } from './config/env';
 import { BulkMoveJobRunner } from './jobs/bulk-move.jobs';
+import { WorkerLifecycle } from './lifecycle';
 import { BatchHooks, BulkMoveService } from './services/bulk-move.service';
 import { JobClaimService } from './services/job-claim.service';
 import { createCrashHook } from './utils/crash-hook';
@@ -55,24 +56,26 @@ function main(): void {
   });
   const hooks = { beforeCommit: createCrashHook(config.CRASH_AFTER_BATCHES, logger) };
   const { runner } = createWorker({ config, logger, pool, hooks });
+  const lifecycle = new WorkerLifecycle({ runner, pool, logger, config, exit: (code) => process.exit(code) });
+  lifecycle.start();
 
-  const controller = new AbortController();
-  const running = runner.run(controller.signal);
-  // Graceful stop: slots finish their current batch and release their leases; exit 0 so
-  // `docker compose stop` reports a clean stop.
-  const stop = (signal: string) => {
-    if (controller.signal.aborted) return;
-    logger.info({ signal }, 'shutdown_started');
-    controller.abort();
-    void running
-      .then(() => pool.end())
-      .then(() => {
-        logger.info({ code: 0 }, 'exit');
-        process.exit(0);
-      });
+  // Graceful stop exits 0, so `docker compose stop` reports a clean stop.
+  let interrupts = 0;
+  process.on('SIGTERM', () => void lifecycle.shutdown({ reason: 'SIGTERM' }));
+  process.on('SIGINT', () => {
+    // A second Ctrl-C in dev forces the exit (leases expire and are re-claimed).
+    if (++interrupts > 1) {
+      logger.error('second SIGINT: forced exit');
+      process.exit(1);
+    }
+    void lifecycle.shutdown({ reason: 'SIGINT' });
+  });
+  const fatal = (kind: string) => (err: unknown) => {
+    logger.fatal({ err }, kind);
+    void lifecycle.shutdown({ reason: kind, fatal: true });
   };
-  process.on('SIGTERM', () => stop('SIGTERM'));
-  process.on('SIGINT', () => stop('SIGINT'));
+  process.on('unhandledRejection', fatal('unhandledRejection'));
+  process.on('uncaughtException', fatal('uncaughtException'));
 }
 
 if (require.main === module) main();

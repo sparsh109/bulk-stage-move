@@ -8,6 +8,7 @@ import { createLogger, Logger } from '@bulk/shared';
 import { SeedRepository } from '@bulk/shared/repositories';
 import { Client } from 'pg';
 import { loadScriptsConfig } from './config/env';
+import { exitOnSignal } from './utils/signals';
 
 export const LARGE_WS = '11111111-1111-4111-8111-111111111111';
 
@@ -60,6 +61,9 @@ export class Seeder {
     this.client = client;
     await client.connect();
     try {
+      // ONE transaction for the whole seed: an interrupted or failed seed leaves the database exactly as it
+      // was (TRUNCATE is transactional in Postgres).
+      await client.query('BEGIN');
       if (opts.reset) {
         await this.repo.truncateAll(client);
       } else {
@@ -70,6 +74,7 @@ export class Seeder {
         if (existing.length && opts.ifEmpty) {
           // Safe re-run (docker compose re-runs this service whenever api/worker start): never touch data.
           this.logger.info({ workspaceId: existing[0] }, 'already seeded; skipping');
+          await client.query('ROLLBACK');
           return;
         }
         if (existing.length) {
@@ -84,8 +89,10 @@ export class Seeder {
         await this.repo.insertGenerated(client, ws.id, ws.size, STAGE_PERMILLE);
         this.logger.info({ workspace: ws.name, workspaceId: ws.id, rows: ws.size }, 'seeded workspace');
       }
-      await this.repo.analyze(client);
       const counts = await this.repo.stageCounts(client, LARGE_WS);
+      await client.query('COMMIT');
+      // After COMMIT: fresh statistics for the planner (ANALYZE sees the committed rows).
+      await this.repo.analyze(client);
       this.logger.info(
         {
           seconds: Math.round((Date.now() - started) / 100) / 10,
@@ -93,6 +100,9 @@ export class Seeder {
         },
         'seed done',
       );
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw e;
     } finally {
       this.client = undefined;
       await client.end().catch(() => undefined);
@@ -127,6 +137,7 @@ if (require.main === module) {
   const cfg = loadScriptsConfig();
   const logger = createLogger({ service: 'seed', level: cfg.LOG_LEVEL, pretty: cfg.LOG_PRETTY });
   const seeder = new Seeder(cfg.DATABASE_URL, new SeedRepository(), logger);
+  exitOnSignal(logger, () => seeder.abort());
   seeder.run(parseSeedArgs(process.argv.slice(2))).then(
     () => process.exit(0),
     (e: Error) => {

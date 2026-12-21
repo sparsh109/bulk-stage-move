@@ -15,7 +15,7 @@ import { Pool } from 'pg';
 import { STAGES } from '@bulk/shared';
 import { Profile, seed } from '../src/seed';
 import { BulkResult, runBulk } from './bulk-run';
-import { arg, fmt, http, LARGE_WS, percentile, SMALL_WS_2, sleep, writeOut } from './lib';
+import { arg, fmt, http, interruptSignal, LARGE_WS, percentile, SMALL_WS_2, sleep, writeOut } from './lib';
 
 dotenv.config({ quiet: true } as dotenv.DotenvConfigOptions);
 
@@ -59,12 +59,14 @@ export async function runLoad(opts: {
   vus: number;
   durationMs: number;
   until?: Promise<unknown>;
+  signal?: AbortSignal;
 }): Promise<Omit<LoadResult, 'phase' | 'workspace'>> {
   const lat = { list: [] as number[], move: [] as number[] };
   const err = { list: 0, move: 0 };
   let stop = false;
   const timer = setTimeout(() => (stop = true), opts.durationMs);
   opts.until?.finally(() => (stop = true));
+  opts.signal?.addEventListener('abort', () => (stop = true));
   const pick = <T>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
 
   const timed = async (kind: 'list' | 'move', fn: () => Promise<{ status: number }>) => {
@@ -130,6 +132,7 @@ async function main() {
   const out = arg('out');
   const dbUrl = process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/bulk';
   const pool = new Pool({ connectionString: dbUrl, max: 2 });
+  const signal = interruptSignal(); // Ctrl-C: finish the current phase early and print what we have
 
   const freshDataset = async () => {
     if (!reseed) return;
@@ -151,34 +154,34 @@ async function main() {
   };
 
   if (phases.has(1) || phases.has(2)) await freshDataset();
-  if (phases.has(1)) {
+  if (phases.has(1) && !signal.aborted) {
     console.log('phase 1: baseline, large workspace');
     record({
       phase: '1 baseline · large ws',
       workspace: LARGE_WS,
-      ...(await runLoad({ api, ws: LARGE_WS, ids: await idsOf(LARGE_WS), vus, durationMs })),
+      ...(await runLoad({ api, ws: LARGE_WS, ids: await idsOf(LARGE_WS), vus, durationMs, signal })),
     });
   }
-  if (phases.has(2)) {
+  if (phases.has(2) && !signal.aborted) {
     console.log('phase 2: baseline, small workspace 2');
     record({
       phase: '2 baseline · small ws 2',
       workspace: SMALL_WS_2,
-      ...(await runLoad({ api, ws: SMALL_WS_2, ids: await idsOf(SMALL_WS_2), vus, durationMs })),
+      ...(await runLoad({ api, ws: SMALL_WS_2, ids: await idsOf(SMALL_WS_2), vus, durationMs, signal })),
     });
   }
   for (const [n, ws, label] of [
     [3, LARGE_WS, '3 during bulk · large ws (same)'],
     [4, SMALL_WS_2, '4 during bulk · small ws 2 (different)'],
   ] as const) {
-    if (!phases.has(n)) continue;
+    if (!phases.has(n) || signal.aborted) continue;
     await freshDataset();
     const ids = await idsOf(ws);
     console.log(`phase ${n}: ${label}`);
     // Bulk job on the LARGE workspace in both phases; load on the same or a different workspace.
-    const bulk = runBulk({ api, ws: LARGE_WS, log: () => undefined });
+    const bulk = runBulk({ api, ws: LARGE_WS, log: () => undefined, signal });
     await sleep(0);
-    const load = await runLoad({ api, ws, ids, vus, durationMs, until: bulk });
+    const load = await runLoad({ api, ws, ids, vus, durationMs, until: bulk, signal });
     const b = await bulk;
     console.log(
       `   bulk: ${b.movedCount} moved, ${b.skippedCount} skipped in ${fmt(b.wallClockMs / 1000)}s ` +
@@ -187,7 +190,7 @@ async function main() {
     record({ phase: label, workspace: ws, ...load, bulk: b });
   }
 
-  console.log('\nSUMMARY\n' + printTable(results));
+  console.log(`\nSUMMARY${signal.aborted ? ' (interrupted: partial)' : ''}\n` + printTable(results));
   await pool.end();
 }
 

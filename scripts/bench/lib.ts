@@ -44,3 +44,19 @@ export function writeOut(dir: string | undefined, name: string, data: unknown): 
 }
 
 export const fmt = (n: number, d = 1) => (Number.isFinite(n) ? n.toFixed(d) : '-');
+
+/**
+ * §8.3: the first SIGINT/SIGTERM aborts the returned signal so load loops stop and partial results are
+ * printed; a second one exits immediately.
+ */
+export function interruptSignal(): AbortSignal {
+  const controller = new AbortController();
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(sig, () => {
+      if (controller.signal.aborted) process.exit(sig === 'SIGINT' ? 130 : 143);
+      console.log(`\n${sig}: stopping, printing partial results (send again to exit now)`);
+      controller.abort();
+    });
+  }
+  return controller.signal;
+}
