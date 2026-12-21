@@ -7,7 +7,6 @@ const config: Config = {
     '<rootDir>/scripts/jest.config.ts',
     '<rootDir>/api/jest.config.ts',
     '<rootDir>/worker/jest.config.ts',
-    '<rootDir>/jest.legacy.config.ts',
   ],
   maxWorkers: 1,
   testTimeout: 60000,

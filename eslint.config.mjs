@@ -34,11 +34,6 @@ export default tseslint.config(
       'bench-results/**',
       'coverage/**',
       '**/*.js',
-      // legacy NestJS implementation, removed in the port's cleanup phase
-      'apps/**',
-      'libs/**',
-      'test/**',
-      'jest.legacy.config.ts',
     ],
   },
   js.configs.recommended,

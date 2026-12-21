@@ -2,7 +2,7 @@
 # Kill the worker with SIGKILL in the middle of a 50K bulk job, restart it, prove the job completes correctly.
 #   npm run bench:kill -- [--docker | --local] [--kill-at=30000] [--out=bench-results/x]
 # --docker (default when Docker is available): `docker compose kill -s SIGKILL worker` / `docker compose start worker`.
-# --local: the script starts `node dist/apps/worker/main.js` itself and kills it with `kill -9 <pid>`.
+# --local: the script starts `node worker/dist/bootstrap.js` itself and kills it with `kill -9 <pid>`.
 #          Requires: api running (API_URL, default http://localhost:3000), `npm run build` done, NO other worker
 #          running against the same database. Extra worker env (e.g. BATCH_PAUSE_MS) is passed through.
 set -euo pipefail
@@ -36,7 +36,7 @@ WORKER_PID=""
 start_worker() {
   if [ "$MODE" = docker ]; then docker compose start worker >/dev/null
   else
-    node dist/apps/worker/main.js >> "${OUT:-/tmp}/kill-resume-worker.log" 2>&1 &
+    node worker/dist/bootstrap.js >> "${OUT:-/tmp}/kill-resume-worker.log" 2>&1 &
     WORKER_PID=$!
   fi
 }

@@ -12,4 +12,4 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 EXPOSE 3000
-CMD ["node", "dist/apps/api/main.js"]
+CMD ["node", "api/dist/bootstrap.js"]

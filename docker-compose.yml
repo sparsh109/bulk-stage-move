@@ -26,14 +26,14 @@ services:
 
   api:
     build: .
-    command: node dist/apps/api/main.js
+    command: node api/dist/bootstrap.js
     environment: { DATABASE_URL: postgres://postgres:postgres@postgres:5432/bulk, PORT: "3000" }
     ports: ["${API_HOST_PORT:-3000}:3000"]
     depends_on: { seed: { condition: service_completed_successfully } }
 
   worker:
     build: .
-    command: node dist/apps/worker/main.js
+    command: node worker/dist/bootstrap.js
     environment: { DATABASE_URL: postgres://postgres:postgres@postgres:5432/bulk }
     depends_on: { seed: { condition: service_completed_successfully } }
     stop_grace_period: 30s
