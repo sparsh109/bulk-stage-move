@@ -1,0 +1,24 @@
+== seed full
+seeded Large    11111111-1111-4111-8111-111111111111  500,000 rows
+seeded Small 1  22222222-2222-4222-8222-000000000001  2,000 rows
+seeded Small 2  22222222-2222-4222-8222-000000000002  2,500 rows
+seeded Small 3  22222222-2222-4222-8222-000000000003  3,000 rows
+seeded Small 4  22222222-2222-4222-8222-000000000004  4,000 rows
+seeded Small 5  22222222-2222-4222-8222-000000000005  5,000 rows
+seed done in 8.9s
+Large workspace per-stage counts:
+  new_lead           90,000
+  contacted          70,000
+  qualified          50,000
+  demo_scheduled     40,000
+  needs_analysis     35,000
+  proposal_sent      45,000
+  negotiation        30,000
+  contract_sent      20,000
+  verbal_commit      15,000
+  closed_won         40,000
+  closed_lost        50,000
+  on_hold            15,000
+real 9.38
+user 0.34
+sys 0.09

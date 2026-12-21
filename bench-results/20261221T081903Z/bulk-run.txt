@@ -1,0 +1,38 @@
+submitted job ced1681a-3c0f-41b3-abda-dd97e5be2584: total=50000 replayed=false submit=538.4ms
+[0.5s] queued     queued         0/50000 moved=0 skipped=0 ips=-
+[1.1s] processing running        0/50000 moved=0 skipped=0 ips=0
+[1.6s] processing running     2000/50000 moved=2000 skipped=0 ips=3898.6
+[2.1s] processing running     4500/50000 moved=4500 skipped=0 ips=4416.1
+[2.6s] processing running     7500/50000 moved=7500 skipped=0 ips=4918
+[3.1s] processing running    10000/50000 moved=10000 skipped=0 ips=4926.1
+[3.6s] processing running    12500/50000 moved=12500 skipped=0 ips=4929
+[4.1s] processing running    15500/50000 moved=15500 skipped=0 ips=5095.3
+[4.6s] processing running    18000/50000 moved=18000 skipped=0 ips=5073.3
+[5.1s] processing running    20500/50000 moved=20500 skipped=0 ips=5058
+[5.6s] processing running    23500/50000 moved=23500 skipped=0 ips=5155.8
+[6.1s] processing running    26000/50000 moved=26000 skipped=0 ips=5136.3
+[6.6s] processing running    29000/50000 moved=29000 skipped=0 ips=5208.3
+[7.1s] processing running    31500/50000 moved=31500 skipped=0 ips=5187.7
+[7.6s] processing running    34000/50000 moved=34000 skipped=0 ips=5168.7
+[8.1s] processing running    36500/50000 moved=36500 skipped=0 ips=5153.2
+[8.6s] processing running    39000/50000 moved=39000 skipped=0 ips=5139.7
+[9.1s] processing running    41500/50000 moved=41500 skipped=0 ips=5126.6
+[9.6s] processing running    43500/50000 moved=43500 skipped=0 ips=5058.7
+[10.1s] processing running    45500/50000 moved=45500 skipped=0 ips=4997.8
+[10.7s] processing running    48000/50000 moved=48000 skipped=0 ips=4995.3
+[11.2s] completed  completed  50000/50000 moved=50000 skipped=0 ips=5000.5
+
+RESULT {
+  "jobId": "ced1681a-3c0f-41b3-abda-dd97e5be2584",
+  "status": "completed",
+  "totalCount": 50000,
+  "movedCount": 50000,
+  "skippedCount": 0,
+  "submitMs": 538,
+  "queueWaitMs": 992,
+  "timeToFirstProgressMs": 1556,
+  "wallClockMs": 11161,
+  "processingSeconds": 9.999,
+  "throughputItemsPerSec": 5000.5,
+  "attemptCount": 1
+}

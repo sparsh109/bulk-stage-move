@@ -1,0 +1,52 @@
+mode=local kill_at=30000 api=http://localhost:3100
+submitted job 47aebbc1-2f54-4b3c-b479-2ffc10464e48 total=50000
+KILLED at +6898 ms with movedCount=30500
+  down +1s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  down +2s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  down +3s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  down +4s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  down +5s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+RESTARTED worker after 5638 ms of downtime
+  restarted +0s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +1s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +2s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +3s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +5s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +6s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +7s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +8s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +10s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +11s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +12s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +13s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +15s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +16s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +17s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +18s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +19s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +21s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +22s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +23s: processing health=running  moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-21T08:22:09.060Z
+  restarted +24s: processing health=running  moved=32000 skipped=0 remaining=18000 attempt=2 lease=2026-12-21T08:22:39.269Z
+RESUMED (re-claimed, attempt 2) 24937 ms after restart
+COMPLETED: completed  health=completed moved=50000 skipped=0 remaining=0 attempt=2 lease=null
+time_to_resume_after_restart_ms=24937
+kill_to_resume_ms=30575
+total_wall_clock_ms=40906
+verify-job.sql:
+                check_name                 | expected  |  actual   | ok 
+-------------------------------------------+-----------+-----------+----
+ job exists and is completed               | completed | completed | t
+ items not in a terminal state             | 0         | 0         | t
+ total_count = number of snapshot items    | 50000     | 50000     | t
+ moved_count + skipped_count = total_count | 50000     | 50000     | t
+ moved_count = items with status moved     | 50000     | 50000     | t
+ skipped_count = items skipped_conflict    | 0         | 0         | t
+ bulk transitions for job = moved_count    | 50000     | 50000     | t
+ moved items without exactly 1 transition  | 0         | 0         | t
+ moved items with wrong from/to stage      | 0         | 0         | t
+ skipped items with a transition           | 0         | 0         | t
+ transitions for opps outside the snapshot | 0         | 0         | t
+ duplicate (bulk_job_id, opportunity_id)   | 0         | 0         | t
+(12 rows)
+

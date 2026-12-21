@@ -1,0 +1,37 @@
+re-seeding (full) so the bulk source set is exact…
+phase 1: baseline, large workspace
+
+phase                                  | reqs  | err | rps    | p50 ms | p95 ms | p99 ms | max ms
+-------------------------------------------------------------------------------------------------
+1 baseline · large ws                  | 148514 |   0 | 4950.4 |    1.9 |    3.3 |    4.3 |   47.9
+
+phase 2: baseline, small workspace 2
+
+phase                                  | reqs  | err | rps    | p50 ms | p95 ms | p99 ms | max ms
+-------------------------------------------------------------------------------------------------
+2 baseline · small ws 2                | 151309 |   0 | 5043.3 |    1.9 |    3.2 |    4.1 |   19.1
+
+re-seeding (full) so the bulk source set is exact…
+phase 3: 3 during bulk · large ws (same)
+   bulk: 49567 moved, 433 skipped in 11.6s (5033.7 items/s)
+
+phase                                  | reqs  | err | rps    | p50 ms | p95 ms | p99 ms | max ms
+-------------------------------------------------------------------------------------------------
+3 during bulk · large ws (same)        | 56726 |   0 | 4903.0 |    1.9 |    3.3 |    4.2 |   14.7
+
+re-seeding (full) so the bulk source set is exact…
+phase 4: 4 during bulk · small ws 2 (different)
+   bulk: 50000 moved, 0 skipped in 10.6s (5084.9 items/s)
+
+phase                                  | reqs  | err | rps    | p50 ms | p95 ms | p99 ms | max ms
+-------------------------------------------------------------------------------------------------
+4 during bulk · small ws 2 (different) | 45633 |   0 | 4309.3 |    2.2 |    4.0 |    5.7 |   61.8
+
+
+SUMMARY
+phase                                  | reqs  | err | rps    | p50 ms | p95 ms | p99 ms | max ms
+-------------------------------------------------------------------------------------------------
+1 baseline · large ws                  | 148514 |   0 | 4950.4 |    1.9 |    3.3 |    4.3 |   47.9
+2 baseline · small ws 2                | 151309 |   0 | 5043.3 |    1.9 |    3.2 |    4.1 |   19.1
+3 during bulk · large ws (same)        | 56726 |   0 | 4903.0 |    1.9 |    3.3 |    4.2 |   14.7
+4 during bulk · small ws 2 (different) | 45633 |   0 | 4309.3 |    2.2 |    4.0 |    5.7 |   61.8
