@@ -3,7 +3,7 @@
 Every test of the v1 suite mapped to its new file and name. The v1 list was saved from tag `v1-nest` before the port (`npm test -- --listTests` plus `--verbose`) and compared with a `--verbose` run of this branch.
 
 - v1 baseline: **114** tests in 15 files, all passing.
-- v2: **182** tests, all passing: every baseline test below plus **68** new ones.
+- v2: **183** tests, all passing: every baseline test below plus **69** new ones.
 - Deleted without a replacement: **none**. Renames are explained in the Notes column.
 
 What changed in how tests run (the behaviour under test did not change):
@@ -135,25 +135,57 @@ What changed in how tests run (the behaviour under test did not change):
 
 ## New tests in v2
 
-**`scripts/test/seed.spec.ts`**
+**`api/test/integration/http.spec.ts`**
 
-- parses profile and flags, rejects contradictions
-
-**`worker/test/integration/snapshot.spec.ts`**
-
-- SIGKILL inside chunk 3 leaves exactly 2 committed chunks; a new owner resumes from the cursor
-- cutoff: opportunities created after submission are never snapshotted or moved
-- edit-before-read: a record moved out of the filter before its chunk is read is not snapshotted
-- cap: rows moved INTO the filter after submit are truncated at MAX_BULK_SIZE; the note survives a re-claim
-- a stale owner cannot write a snapshot chunk (fenced)
+- GET /healthz → 200 ok without a workspace header
+- GET /readyz → 200 ready without a workspace header
+- echoes a client-supplied id of at most 128 chars
+- generates a UUID when absent or longer than 128 chars, also on errors
+- unknown route → 404 ROUTE_NOT_FOUND
+- malformed JSON → 400 INVALID_JSON
+- body over 100kb → 413 PAYLOAD_TOO_LARGE
+- validation errors summarise the zod issues as `path: message` and include details
+- unexpected error → 500 INTERNAL_ERROR with a generic message (no SQL, no stack)
 
 **`api/test/integration/idempotency.spec.ts`**
 
 - submit is O(1) in the job size: 202 with the count seen at submit, and no items inserted
 
-**`worker/test/integration/shutdown.spec.ts`**
+**`api/test/integration/shutdown.spec.ts`**
 
-- SIGTERM mid-batch: the batch commits, the lease is released, exit 0; the job completes later
+- drains in-flight requests, answers 503 meanwhile, then ends the pool and exits 0
+
+**`api/test/unit/bulk-job.health.spec.ts`**
+
+- is null before start or with no elapsed time, else rounded to 0.1
+- phase is snapshotting/moving only while processing
+- size is the count seen at submit until the snapshot is done, then the snapshot total
+
+**`api/test/unit/config.spec.ts`**
+
+- parses integers strictly
+
+**`api/test/unit/lifecycle.spec.ts`**
+
+- clean drain: close → closeIdle, pool ended, exit 0
+- waits for in-flight requests, then exits 0
+- timeout: a drain that never finishes → closeAllConnections and exit code 1
+- is idempotent: a repeated signal reuses the same shutdown
+- fatal trigger → exit 1 even when the drain is clean
+- shutdown middleware: once shutting down, new requests get 503 SERVICE_UNAVAILABLE with Retry-After and Connection: close
+- shutdown middleware: every 503 it sends is logged (the gate runs before the request logger)
+
+**`scripts/test/seed.spec.ts`**
+
+- parses profile and flags, rejects contradictions
+
+**`scripts/test/signals.spec.ts`**
+
+- seed: SIGTERM mid-run → rollback, nothing changed, exit 143 with a log line
+
+**`scripts/test/smoke.spec.ts`**
+
+- scripts: reaches the test database
 
 **`shared/test/db.spec.ts`**
 
@@ -167,73 +199,6 @@ What changed in how tests run (the behaviour under test did not change):
 - numeric → string, bigint → number
 - emits numbered parameters only, in canonical order
 - empty filter → no predicates
-
-**`worker/test/integration/fairness.spec.ts`**
-
-- A queues 3 jobs, B queues 1 later; one slot claims A1, B1, A2, A3 (B is not starved behind A)
-- the claim stamps the workspace as served in the same statement
-- an expired-lease reclaim is chosen before any queued job, even of a never-served workspace
-
-**`api/test/integration/shutdown.spec.ts`**
-
-- drains in-flight requests, answers 503 meanwhile, then ends the pool and exits 0
-
-**`scripts/test/signals.spec.ts`**
-
-- seed: SIGTERM mid-run → rollback, nothing changed, exit 143 with a log line
-
-**`api/test/integration/http.spec.ts`**
-
-- GET /healthz → 200 ok without a workspace header
-- GET /readyz → 200 ready without a workspace header
-- echoes a client-supplied id of at most 128 chars
-- generates a UUID when absent or longer than 128 chars, also on errors
-- unknown route → 404 ROUTE_NOT_FOUND
-- malformed JSON → 400 INVALID_JSON
-- body over 100kb → 413 PAYLOAD_TOO_LARGE
-- validation errors summarise the zod issues as `path: message` and include details
-- unexpected error → 500 INTERNAL_ERROR with a generic message (no SQL, no stack)
-
-**`api/test/unit/lifecycle.spec.ts`**
-
-- clean drain: close → closeIdle, pool ended, exit 0
-- waits for in-flight requests, then exits 0
-- timeout: a drain that never finishes → closeAllConnections and exit code 1
-- is idempotent: a repeated signal reuses the same shutdown
-- fatal trigger → exit 1 even when the drain is clean
-- shutdown middleware: once shutting down, new requests get 503 SERVICE_UNAVAILABLE with Retry-After and Connection: close
-
-**`shared/test/repositories.spec.ts`**
-
-- insertIfAbsent dedupes active requests by hash
-- fence renews the lease only for the current token
-- guardedBulkMove moves only unchanged versions and writes their transitions
-
-**`worker/test/unit/lifecycle.spec.ts`**
-
-- aborts the runner, waits for it, ends the pool, exit 0
-- slots that never finish → exit 1 after SHUTDOWN_TIMEOUT_MS, pool not awaited
-- is idempotent and a fatal trigger exits 1
-
-**`shared/test/utils.spec.ts`**
-
-- carries status, code and exposure
-- waits
-- ends immediately on abort
-- returns at once if already aborted
-
-**`scripts/test/smoke.spec.ts`**
-
-- scripts: reaches the test database
-
-**`worker/test/unit/config.spec.ts`**
-
-- applies documented defaults
-- CRASH_AFTER_BATCHES is parsed when set
-
-**`api/test/unit/config.spec.ts`**
-
-- parses integers strictly
 
 **`shared/test/domains.spec.ts`**
 
@@ -251,8 +216,44 @@ What changed in how tests run (the behaviour under test did not change):
 - rejects {}
 - moneyToCents compares exactly
 
-**`api/test/unit/bulk-job.health.spec.ts`**
+**`shared/test/repositories.spec.ts`**
 
-- is null before start or with no elapsed time, else rounded to 0.1
-- phase is snapshotting/moving only while processing
-- size is the count seen at submit until the snapshot is done, then the snapshot total
+- insertIfAbsent dedupes active requests by hash
+- fence renews the lease only for the current token
+- guardedBulkMove moves only unchanged versions and writes their transitions
+
+**`shared/test/utils.spec.ts`**
+
+- carries status, code and exposure
+- waits
+- ends immediately on abort
+- returns at once if already aborted
+
+**`worker/test/integration/fairness.spec.ts`**
+
+- A queues 3 jobs, B queues 1 later; one slot claims A1, B1, A2, A3 (B is not starved behind A)
+- the claim stamps the workspace as served in the same statement
+- an expired-lease reclaim is chosen before any queued job, even of a never-served workspace
+
+**`worker/test/integration/shutdown.spec.ts`**
+
+- SIGTERM mid-batch: the batch commits, the lease is released, exit 0; the job completes later
+
+**`worker/test/integration/snapshot.spec.ts`**
+
+- SIGKILL inside chunk 3 leaves exactly 2 committed chunks; a new owner resumes from the cursor
+- cutoff: opportunities created after submission are never snapshotted or moved
+- edit-before-read: a record moved out of the filter before its chunk is read is not snapshotted
+- cap: rows moved INTO the filter after submit are truncated at MAX_BULK_SIZE; the note survives a re-claim
+- a stale owner cannot write a snapshot chunk (fenced)
+
+**`worker/test/unit/config.spec.ts`**
+
+- applies documented defaults
+- CRASH_AFTER_BATCHES is parsed when set
+
+**`worker/test/unit/lifecycle.spec.ts`**
+
+- aborts the runner, waits for it, ends the pool, exit 0
+- slots that never finish → exit 1 after SHUTDOWN_TIMEOUT_MS, pool not awaited
+- is idempotent and a fatal trigger exits 1

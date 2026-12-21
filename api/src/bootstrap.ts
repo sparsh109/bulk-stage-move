@@ -51,7 +51,7 @@ export function createApi({ config, logger, pool, exit = (code) => process.exit(
     workspaces,
     opportunityController: new OpportunityController(opportunityService),
     bulkJobController: new BulkJobController(bulkJobService),
-    gate: shutdownMiddleware(lifecycle),
+    gate: shutdownMiddleware(lifecycle, logger),
     isReady: () => lifecycle.isReady(),
   }).build();
   return { app, lifecycle };

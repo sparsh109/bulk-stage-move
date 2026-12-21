@@ -37,7 +37,7 @@ function setup(timeoutMs = 50) {
 function hangingRequest(lifecycle: ApiLifecycle): EventEmitter {
   const res = Object.assign(new EventEmitter(), { setHeader: jest.fn(), status: jest.fn(), json: jest.fn() });
   const next: NextFunction = jest.fn();
-  shutdownMiddleware(lifecycle)({} as Request, res as unknown as Response, next);
+  shutdownMiddleware(lifecycle, logger)({ headers: {} } as Request, res as unknown as Response, next);
   expect(next).toHaveBeenCalled();
   return res;
 }
@@ -101,12 +101,26 @@ describe('ApiLifecycle', () => {
       json: jest.fn(),
     };
     const next = jest.fn();
-    shutdownMiddleware(lifecycle)({} as Request, res as unknown as Response, next);
+    shutdownMiddleware(lifecycle, logger)({ headers: {} } as Request, res as unknown as Response, next);
     expect(next).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(503);
     expect(res.json).toHaveBeenCalledWith({
       error: { code: 'SERVICE_UNAVAILABLE', message: 'Server is shutting down' },
     });
     expect(headers).toMatchObject({ 'retry-after': '5', connection: 'close' });
+  });
+
+  it('shutdown middleware: every 503 it sends is logged (the gate runs before the request logger)', async () => {
+    const { lifecycle } = setup(5000);
+    hangingRequest(lifecycle);
+    void lifecycle.shutdown({ reason: 'SIGTERM' });
+    const log = { warn: jest.fn() };
+    const res = { setHeader: jest.fn(), status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const req = { method: 'GET', originalUrl: '/readyz', headers: { 'x-request-id': 'abc' } };
+    shutdownMiddleware(lifecycle, log)(req as unknown as Request, res as unknown as Response, jest.fn());
+    expect(log.warn).toHaveBeenCalledWith(
+      { method: 'GET', url: '/readyz', requestId: 'abc', statusCode: 503 },
+      'request rejected: shutting down',
+    );
   });
 });
