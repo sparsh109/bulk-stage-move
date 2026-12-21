@@ -1,5 +1,6 @@
 /**
- * Proves: manual edits are never overwritten by a bulk job (version guard).
+ * Proves: manual edits are never overwritten by a bulk job (version guard), deterministically and under
+ * real interleaving with concurrent manual moves.
  * The bulk UPDATE only touches rows with `version = expected_version` captured at snapshot time; a manual
  * move bumps version, so the bulk job records `skipped_conflict` instead. Remove the version predicate and
  * the job would silently revert the user's manual move to the bulk target stage.
@@ -8,6 +9,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { Pool } from 'pg';
 import { claimJob } from '../apps/worker/src/job-claimer';
+import { processJob } from '../apps/worker/src/job-runner';
 import { createTestApp } from './helpers/app';
 import { closeTestPool, resetDb, testPool } from './helpers/db';
 import { createWorkspace, insertOpportunities } from './helpers/fixtures';
@@ -67,6 +69,63 @@ describe('concurrent edits — deterministic', () => {
       [ws],
     );
     expect(rest.rows[0].n).toBe(1990);
+    await assertJobCorrect(jobId);
+  });
+});
+
+describe('concurrent edits — race', () => {
+  it('manual moves fired while the job runs always win; bulk never lands after a manual move', async () => {
+    const ws = await createWorkspace();
+    const ids = await insertOpportunities(ws, 2000, { stage: 'qualified' });
+    const job = await submit(ws, { filter: { stage: 'qualified' }, targetStage: 'proposal_sent' });
+    const jobId = job.body.jobId as string;
+    const cfg = workerCfg({ BATCH_SIZE: 50 });
+
+    const claimed = await claimJob(pool, cfg);
+    let done = false;
+    const run = processJob(pool, claimed!, cfg, () => false, { log: () => undefined }).finally(() => {
+      done = true;
+    });
+
+    // 4 concurrent "users" hammering random snapshot items until the job finishes.
+    const targets = ['negotiation', 'on_hold', 'contacted', 'closed_lost'];
+    let manualCount = 0;
+    const users = Array.from({ length: 4 }, async (_, u) => {
+      while (!done) {
+        const id = ids[Math.floor(Math.random() * ids.length)];
+        const r = await manualMove(ws, id, targets[(u + manualCount) % targets.length]);
+        expect(r.status).toBe(200);
+        manualCount++;
+      }
+    });
+    expect(await run).toBe('completed');
+    await Promise.all(users);
+    expect(manualCount).toBeGreaterThan(20);
+
+    // Ordering uses the transition identity `id`, assigned at INSERT time while the row lock is held
+    // (created_at = now() is the transaction START time and can invert under lock waits).
+    const violations = await pool.query(
+      `SELECT count(*)::int AS n FROM opportunity_transitions b
+       WHERE b.bulk_job_id = $1
+         AND EXISTS (SELECT 1 FROM opportunity_transitions m
+                     WHERE m.opportunity_id = b.opportunity_id AND m.source = 'manual' AND m.id < b.id)`,
+      [jobId],
+    );
+    expect(violations.rows[0].n).toBe(0);
+
+    // Final stage of every touched opportunity = its latest transition's to_stage.
+    const mismatched = await pool.query(
+      `SELECT count(*)::int AS n FROM opportunities o
+       JOIN LATERAL (SELECT to_stage FROM opportunity_transitions t WHERE t.opportunity_id = o.id
+                     ORDER BY t.id DESC LIMIT 1) last ON true
+       WHERE o.workspace_id = $1 AND o.stage <> last.to_stage`,
+      [ws],
+    );
+    expect(mismatched.rows[0].n).toBe(0);
+
+    const j = await jobRow(jobId);
+    expect(j.moved_count + j.skipped_count).toBe(2000);
+    expect(j.skipped_count).toBeGreaterThan(0);
     await assertJobCorrect(jobId);
   });
 });

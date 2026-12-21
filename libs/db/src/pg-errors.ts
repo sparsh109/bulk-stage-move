@@ -14,3 +14,26 @@ export function pgCode(e: unknown): string | undefined {
     ? String((e as { code: unknown }).code)
     : undefined;
 }
+
+const TRANSIENT_SQLSTATES = new Set<string>([
+  PG.LOCK_NOT_AVAILABLE,
+  PG.QUERY_CANCELED,
+  PG.DEADLOCK_DETECTED,
+  PG.SERIALIZATION_FAILURE,
+  PG.ADMIN_SHUTDOWN,
+  PG.CANNOT_CONNECT_NOW,
+]);
+const TRANSIENT_NODE_CODES = new Set(['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EPIPE', 'ENOTFOUND']);
+
+/**
+ * Errors worth retrying the same batch for: lock/statement timeouts, deadlocks, serialization failures and
+ * lost connections. Anything else (constraint violations, bad data, bugs) is not retried in place.
+ */
+export function isTransient(e: unknown): boolean {
+  const code = pgCode(e);
+  if (code && (TRANSIENT_SQLSTATES.has(code) || code.startsWith('08') || TRANSIENT_NODE_CODES.has(code))) {
+    return true; // class 08 = connection exception
+  }
+  const msg = e instanceof Error ? e.message : '';
+  return /Connection terminated|connection timeout|Client has encountered a connection error/i.test(msg);
+}
