@@ -7,34 +7,36 @@
  *  - Pending cursor: the resumed run continues from `status = 'pending'` and processes no item twice.
  * Also: SIGTERM is graceful — the worker finishes its batch, releases the lease and exits 0.
  */
-import { INestApplication } from '@nestjs/common';
+import type { Express } from 'express';
 import request from 'supertest';
-import { Pool } from 'pg';
-import { claimJob } from '../apps/worker/src/job-claimer';
-import { processJob } from '../apps/worker/src/job-runner';
-import { createTestApp } from './helpers/app';
-import { closeTestPool, resetDb, testPool } from './helpers/db';
-import { createWorkspace, insertOpportunities } from './helpers/fixtures';
-import { jobRow, workerCfg } from './helpers/jobs';
-import { assertJobCorrect } from './helpers/verify';
-import { spawnWorker, waitFor } from './helpers/worker-process';
+import type { Pool } from 'pg';
+import {
+  assertJobCorrect,
+  closeTestPool,
+  createWorkspace,
+  insertOpportunities,
+  jobRow,
+  resetDb,
+  testPool,
+  waitFor,
+} from '@bulk/shared/fixtures';
+import { buildTestApp } from '../helpers/api';
+import { workerCfg, workerServices } from '../helpers/worker';
+import { spawnWorker } from '../helpers/worker-process';
 
-let app: INestApplication;
+let app: Express;
 let pool: Pool;
-beforeAll(async () => {
-  app = await createTestApp();
+beforeAll(() => {
+  app = buildTestApp();
   pool = testPool();
 });
-afterAll(async () => {
-  await app.close();
-  await closeTestPool();
-});
+afterAll(closeTestPool);
 beforeEach(resetDb);
 
 async function submitJob(n: number) {
   const ws = await createWorkspace();
   await insertOpportunities(ws, n, { stage: 'qualified' });
-  const r = await request(app.getHttpServer())
+  const r = await request(app)
     .post('/bulk-jobs')
     .set('X-Workspace-Id', ws)
     .send({ filter: { stage: 'qualified' }, targetStage: 'proposal_sent' });
@@ -77,7 +79,7 @@ describe('crash mid-transaction and resume', () => {
 
     // Nobody renews the lease → it expires (this is what the progress endpoint reports as `stalled`).
     await waitFor(async () => (await jobRow(jobId)).locked_until < new Date(), 5000);
-    const progress = await request(app.getHttpServer()).get(`/bulk-jobs/${jobId}`).set('X-Workspace-Id', ws);
+    const progress = await request(app).get(`/bulk-jobs/${jobId}`).set('X-Workspace-Id', ws);
     expect(progress.body).toMatchObject({
       status: 'processing',
       health: 'stalled',
@@ -86,10 +88,10 @@ describe('crash mid-transaction and resume', () => {
     });
 
     // A new owner re-claims (token 2) and resumes from the pending cursor.
-    const cfg = workerCfg();
-    const owner = await claimJob(pool, cfg);
+    const { claims, moves } = workerServices(workerCfg());
+    const owner = await claims.claim();
     expect(owner).toMatchObject({ id: jobId, token: 2 });
-    expect(await processJob(pool, owner!, cfg, () => false, { log: () => undefined })).toBe('completed');
+    expect(await moves.processJob(owner!)).toBe('completed');
 
     expect(await jobRow(jobId)).toMatchObject({ status: 'completed', moved_count: 2000, skipped_count: 0 });
     await assertJobCorrect(jobId); // includes: no duplicate transitions, every item exactly once

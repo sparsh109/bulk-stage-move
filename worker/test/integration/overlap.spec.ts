@@ -4,26 +4,30 @@
  * version guard makes the second job skip the overlap. Same rule that protects manual edits.
  * Remove the version guard and the overlap would get two bulk transitions.
  */
-import { INestApplication } from '@nestjs/common';
+import type { Express } from 'express';
 import request from 'supertest';
-import { Pool } from 'pg';
-import { claimJob } from '../apps/worker/src/job-claimer';
-import { createTestApp } from './helpers/app';
-import { closeTestPool, resetDb, testPool } from './helpers/db';
-import { createWorkspace, insertOpportunities } from './helpers/fixtures';
-import { jobRow, runToCompletion, workerCfg } from './helpers/jobs';
-import { assertJobCorrect } from './helpers/verify';
+import type { Pool } from 'pg';
+import {
+  assertJobCorrect,
+  closeTestPool,
+  createWorkspace,
+  insertOpportunities,
+  jobRow,
+  resetDb,
+  testPool,
+} from '@bulk/shared/fixtures';
+import { buildTestApp } from '../helpers/api';
+import { runToCompletion, workerCfg, workerServices } from '../helpers/worker';
 
-let app: INestApplication;
+const claimJob = (c = workerCfg()) => workerServices(c).claims.claim();
+
+let app: Express;
 let pool: Pool;
-beforeAll(async () => {
-  app = await createTestApp();
+beforeAll(() => {
+  app = buildTestApp();
   pool = testPool();
 });
-afterAll(async () => {
-  await app.close();
-  await closeTestPool();
-});
+afterAll(closeTestPool);
 beforeEach(resetDb);
 
 it('overlapping date ranges: each overlapping opportunity gets exactly one bulk transition', async () => {
@@ -33,7 +37,7 @@ it('overlapping date ranges: each overlapping opportunity gets exactly one bulk 
   await insertOpportunities(ws, 400, { createdAt: '2025-03-10T00:00:00Z' }); // only job 2
 
   const submit = (from: string, to: string) =>
-    request(app.getHttpServer())
+    request(app)
       .post('/bulk-jobs')
       .set('X-Workspace-Id', ws)
       .send({ filter: { createdFrom: from, createdTo: to }, targetStage: 'negotiation' });
@@ -44,9 +48,9 @@ it('overlapping date ranges: each overlapping opportunity gets exactly one bulk 
 
   const cfg = workerCfg();
   for (const expected of [j1.body.jobId, j2.body.jobId]) {
-    const c = await claimJob(pool, cfg);
+    const c = await claimJob(cfg);
     expect(c?.id).toBe(expected); // one running job per workspace → strictly sequential, oldest first
-    expect(await runToCompletion(pool, c!, cfg)).toBe('completed');
+    expect(await runToCompletion(c!, cfg)).toBe('completed');
   }
 
   expect(await jobRow(j1.body.jobId)).toMatchObject({ moved_count: 500, skipped_count: 0 });

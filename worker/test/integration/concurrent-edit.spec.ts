@@ -5,36 +5,34 @@
  * move bumps version, so the bulk job records `skipped_conflict` instead. Remove the version predicate and
  * the job would silently revert the user's manual move to the bulk target stage.
  */
-import { INestApplication } from '@nestjs/common';
+import type { Express } from 'express';
 import request from 'supertest';
-import { Pool } from 'pg';
-import { claimJob } from '../apps/worker/src/job-claimer';
-import { processJob } from '../apps/worker/src/job-runner';
-import { createTestApp } from './helpers/app';
-import { closeTestPool, resetDb, testPool } from './helpers/db';
-import { createWorkspace, insertOpportunities } from './helpers/fixtures';
-import { jobRow, runToCompletion, workerCfg } from './helpers/jobs';
-import { assertJobCorrect } from './helpers/verify';
+import type { Pool } from 'pg';
+import {
+  assertJobCorrect,
+  closeTestPool,
+  createWorkspace,
+  insertOpportunities,
+  jobRow,
+  resetDb,
+  testPool,
+} from '@bulk/shared/fixtures';
+import { buildTestApp } from '../helpers/api';
+import { runToCompletion, workerCfg, workerServices } from '../helpers/worker';
 
-let app: INestApplication;
+let app: Express;
 let pool: Pool;
-beforeAll(async () => {
-  app = await createTestApp();
+beforeAll(() => {
+  app = buildTestApp();
   pool = testPool();
 });
-afterAll(async () => {
-  await app.close();
-  await closeTestPool();
-});
+afterAll(closeTestPool);
 beforeEach(resetDb);
 
 const submit = (ws: string, body: object) =>
-  request(app.getHttpServer()).post('/bulk-jobs').set('X-Workspace-Id', ws).send(body);
+  request(app).post('/bulk-jobs').set('X-Workspace-Id', ws).send(body);
 const manualMove = (ws: string, id: string, toStage: string) =>
-  request(app.getHttpServer())
-    .patch(`/opportunities/${id}/stage`)
-    .set('X-Workspace-Id', ws)
-    .send({ toStage });
+  request(app).patch(`/opportunities/${id}/stage`).set('X-Workspace-Id', ws).send({ toStage });
 
 describe('concurrent edits — deterministic', () => {
   it('opportunities moved manually after the snapshot are skipped, keep the manual stage', async () => {
@@ -47,8 +45,8 @@ describe('concurrent edits — deterministic', () => {
     const edited = ids.slice(500, 510);
     for (const id of edited) expect((await manualMove(ws, id, 'negotiation')).status).toBe(200);
 
-    const claimed = await claimJob(pool, workerCfg());
-    expect(await runToCompletion(pool, claimed!, workerCfg())).toBe('completed');
+    const claimed = await workerServices().claims.claim();
+    expect(await runToCompletion(claimed!, workerCfg())).toBe('completed');
 
     const j = await jobRow(jobId);
     expect(j).toMatchObject({ status: 'completed', total_count: 2000, moved_count: 1990, skipped_count: 10 });
@@ -81,9 +79,10 @@ describe('concurrent edits — race', () => {
     const jobId = job.body.jobId as string;
     const cfg = workerCfg({ BATCH_SIZE: 50 });
 
-    const claimed = await claimJob(pool, cfg);
+    const { claims, moves } = workerServices(cfg);
+    const claimed = await claims.claim();
     let done = false;
-    const run = processJob(pool, claimed!, cfg, () => false, { log: () => undefined }).finally(() => {
+    const run = moves.processJob(claimed!).finally(() => {
       done = true;
     });
 

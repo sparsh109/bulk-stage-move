@@ -5,15 +5,24 @@
  * Remove `attempt_count = $token` from that fence and the zombie would process a batch alongside the new
  * owner, double-counting progress.
  */
-import { Pool } from 'pg';
-import { runBatch } from '../apps/worker/src/batch-processor';
-import { claimJob } from '../apps/worker/src/job-claimer';
-import { closeTestPool, resetDb, testPool } from './helpers/db';
-import { createWorkspace, insertOpportunities } from './helpers/fixtures';
-import { expireLease, insertJob, jobRow, runToCompletion, workerCfg } from './helpers/jobs';
-import { assertJobCorrect } from './helpers/verify';
+import {
+  assertJobCorrect,
+  closeTestPool,
+  createWorkspace,
+  expireLease,
+  insertJob,
+  insertOpportunities,
+  jobRow,
+  resetDb,
+  testPool,
+} from '@bulk/shared/fixtures';
+import type { ClaimedJob } from '@bulk/shared';
+import type { Pool } from 'pg';
+import { runToCompletion, workerCfg, workerServices } from '../helpers/worker';
 
 const cfg = workerCfg({ BATCH_SIZE: 100 });
+const claimJob = (c = cfg) => workerServices(c).claims.claim();
+const runBatch = (job: ClaimedJob) => workerServices(cfg).moves.runBatch(job);
 let pool: Pool;
 beforeAll(() => {
   pool = testPool();
@@ -39,27 +48,27 @@ describe('fencing token', () => {
     const ws = await createWorkspace();
     const jobId = await insertJob(ws, await insertOpportunities(ws, 250, { stage: 'qualified' }));
 
-    const owner1 = await claimJob(pool, cfg);
+    const owner1 = await claimJob(cfg);
     expect(owner1?.token).toBe(1);
     await expireLease(jobId);
-    const owner2 = await claimJob(pool, cfg);
+    const owner2 = await claimJob(cfg);
     expect(owner2?.token).toBe(2);
 
     const before = await snapshotState(ws, jobId);
-    const zombie = await runBatch(pool, owner1!, cfg);
+    const zombie = await runBatch(owner1!);
     expect(zombie).toEqual({ outcome: 'lost_lease', moved: 0, skipped: 0 });
     expect(await snapshotState(ws, jobId)).toEqual(before);
 
-    const real = await runBatch(pool, owner2!, cfg);
+    const real = await runBatch(owner2!);
     expect(real).toEqual({ outcome: 'progress', moved: 100, skipped: 0 });
     const j = await jobRow(jobId);
     expect(j).toMatchObject({ moved_count: 100, skipped_count: 0, status: 'processing' });
     expect(j.last_progress_at).not.toBeNull();
 
     // The zombie stays fenced out for the rest of the job.
-    expect((await runBatch(pool, owner1!, cfg)).outcome).toBe('lost_lease');
+    expect((await runBatch(owner1!)).outcome).toBe('lost_lease');
 
-    expect(await runToCompletion(pool, owner2!, cfg)).toBe('completed');
+    expect(await runToCompletion(owner2!, cfg)).toBe('completed');
     const done = await jobRow(jobId);
     expect(done).toMatchObject({ status: 'completed', moved_count: 250, locked_until: null });
     expect(done.completed_at).not.toBeNull();
@@ -69,9 +78,9 @@ describe('fencing token', () => {
   it('every batch renews the lease (heartbeat)', async () => {
     const ws = await createWorkspace();
     const jobId = await insertJob(ws, await insertOpportunities(ws, 150));
-    const owner = await claimJob(pool, cfg);
+    const owner = await claimJob(cfg);
     await pool.query(`UPDATE bulk_jobs SET locked_until = now() + interval '100 ms' WHERE id = $1`, [jobId]);
-    await runBatch(pool, owner!, cfg);
+    await runBatch(owner!);
     const j = await jobRow(jobId);
     expect(j.locked_until.getTime() - Date.now()).toBeGreaterThan(1000); // renewed to ~LEASE_SECONDS (2s)
   });
@@ -79,9 +88,9 @@ describe('fencing token', () => {
   it('a completed or failed job cannot be written to, even with the right token', async () => {
     const ws = await createWorkspace();
     const jobId = await insertJob(ws, await insertOpportunities(ws, 10));
-    const owner = await claimJob(pool, cfg);
+    const owner = await claimJob(cfg);
     await pool.query(`UPDATE bulk_jobs SET status = 'failed' WHERE id = $1`, [jobId]);
-    expect((await runBatch(pool, owner!, cfg)).outcome).toBe('lost_lease');
+    expect((await runBatch(owner!)).outcome).toBe('lost_lease');
     const items = await pool.query(`SELECT count(*)::int AS n FROM bulk_job_items WHERE status <> 'pending'`);
     expect(items.rows[0].n).toBe(0);
   });

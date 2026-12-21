@@ -4,17 +4,22 @@
  *    off and retries the whole batch, which then succeeds — bulk yields to interactive writers instead of
  *    queueing behind them. Without isTransient() the job would release its lease on the first lock wait.
  *  - After BATCH_MAX_TRANSIENT_RETRIES consecutive failures it releases the lease (another claim continues).
- *  - stopping() → the lease is released between batches with committed progress intact.
+ *  - An aborted signal → the lease is released between batches with committed progress intact.
  *  - A non-transient error is recorded on the job and the lease released (re-claimed up to MAX_ATTEMPTS).
+ * (isTransient() itself is unit-tested in shared/test/pg-errors.spec.ts.)
  */
-import { Pool, PoolClient } from 'pg';
-import { isTransient } from '@app/db/pg-errors';
-import { claimJob } from '../apps/worker/src/job-claimer';
-import { processJob } from '../apps/worker/src/job-runner';
-import { closeTestPool, resetDb, testPool } from './helpers/db';
-import { createWorkspace, insertOpportunities } from './helpers/fixtures';
-import { insertJob, jobRow, workerCfg } from './helpers/jobs';
-import { assertJobCorrect } from './helpers/verify';
+import type { Pool, PoolClient } from 'pg';
+import {
+  assertJobCorrect,
+  closeTestPool,
+  createWorkspace,
+  insertJob,
+  insertOpportunities,
+  jobRow,
+  resetDb,
+  testPool,
+} from '@bulk/shared/fixtures';
+import { captureLogger, workerCfg, workerServices } from '../helpers/worker';
 
 let pool: Pool;
 beforeAll(() => {
@@ -23,7 +28,7 @@ beforeAll(() => {
 afterAll(closeTestPool);
 beforeEach(resetDb);
 
-const quiet = { log: () => undefined };
+const claimJob = (c = workerCfg()) => workerServices(c).claims.claim();
 
 async function lockRow(id: string): Promise<PoolClient> {
   const c = await pool.connect();
@@ -32,35 +37,21 @@ async function lockRow(id: string): Promise<PoolClient> {
   return c;
 }
 
-describe('isTransient', () => {
-  it.each(['55P03', '57014', '40P01', '40001', '57P01', '08006', '08003'])('%s is transient', (code) => {
-    expect(isTransient(Object.assign(new Error('x'), { code }))).toBe(true);
-  });
-  it('connection-level node errors are transient', () => {
-    expect(isTransient(Object.assign(new Error('x'), { code: 'ECONNRESET' }))).toBe(true);
-    expect(isTransient(new Error('Connection terminated unexpectedly'))).toBe(true);
-  });
-  it.each(['23505', '23514', '22P02', undefined])('%s is not transient', (code) => {
-    expect(isTransient(Object.assign(new Error('x'), { code }))).toBe(false);
-  });
-});
-
-describe('processJob', () => {
+describe('BulkMoveService.processJob', () => {
   it('retries a batch blocked by a row lock (lock_timeout) and completes once the lock is released', async () => {
     const ws = await createWorkspace();
     const ids = await insertOpportunities(ws, 300);
     const jobId = await insertJob(ws, ids);
     const cfg = workerCfg({ BATCH_LOCK_TIMEOUT_MS: 200 });
-    const owner = await claimJob(pool, cfg);
+    const owner = await claimJob(cfg);
 
     const sorted = [...ids].sort();
     const holder = await lockRow(sorted[150]); // inside batch 2
     const errors: string[] = [];
-    const run = processJob(pool, owner!, cfg, () => false, {
-      log: (l) => {
-        if (l.transientError) errors.push(String(l.transientError));
-      },
+    const { logger } = captureLogger((l) => {
+      if (l.sqlstate) errors.push(String(l.sqlstate));
     });
+    const run = workerServices(cfg, logger).moves.processJob(owner!);
     await new Promise((r) => setTimeout(r, 700));
     await holder.query('ROLLBACK');
     holder.release();
@@ -77,10 +68,10 @@ describe('processJob', () => {
     const ids = await insertOpportunities(ws, 300);
     const jobId = await insertJob(ws, ids);
     const cfg = workerCfg({ BATCH_LOCK_TIMEOUT_MS: 100, BATCH_MAX_TRANSIENT_RETRIES: 2 });
-    const owner = await claimJob(pool, cfg);
+    const owner = await claimJob(cfg);
     const holder = await lockRow([...ids].sort()[150]);
     try {
-      expect(await processJob(pool, owner!, cfg, () => false, quiet)).toBe('gave_up');
+      expect(await workerServices(cfg).moves.processJob(owner!)).toBe('gave_up');
     } finally {
       await holder.query('ROLLBACK');
       holder.release();
@@ -89,23 +80,24 @@ describe('processJob', () => {
     expect(j).toMatchObject({ status: 'processing', moved_count: 100 });
     expect(j.locked_until.getTime()).toBeLessThan(Date.now());
     // Another claim continues where it stopped.
-    const next = await claimJob(pool, cfg);
+    const next = await claimJob(cfg);
     expect(next?.token).toBe(2);
-    expect(await processJob(pool, next!, cfg, () => false, quiet)).toBe('completed');
+    expect(await workerServices(cfg).moves.processJob(next!)).toBe('completed');
     await assertJobCorrect(jobId);
   });
 
-  it('stopping() releases the lease between batches', async () => {
+  it('an aborted signal releases the lease between batches', async () => {
     const ws = await createWorkspace();
     const jobId = await insertJob(ws, await insertOpportunities(ws, 500));
     const cfg = workerCfg();
-    const owner = await claimJob(pool, cfg);
+    const owner = await claimJob(cfg);
+    // Abort right after the 2nd committed batch: the loop must stop before starting a 3rd.
+    const stop = new AbortController();
     let batches = 0;
-    const out = await processJob(pool, owner!, cfg, () => batches >= 2, {
-      log: (l) => {
-        if (l.batch) batches++;
-      },
+    const { logger } = captureLogger((l) => {
+      if (l.batch && ++batches >= 2) stop.abort();
     });
+    const out = await workerServices(cfg, logger).moves.processJob(owner!, stop.signal);
     expect(out).toBe('stopped');
     const j = await jobRow(jobId);
     expect(j).toMatchObject({ status: 'processing', moved_count: 200 });
@@ -116,11 +108,11 @@ describe('processJob', () => {
     const ws = await createWorkspace();
     const jobId = await insertJob(ws, await insertOpportunities(ws, 50));
     const cfg = workerCfg();
-    const owner = await claimJob(pool, cfg);
+    const owner = await claimJob(cfg);
     // Trip the counters CHECK (moved + skipped <= total) by shrinking total_count below one batch:
     // step (5) then fails with 23514, a non-transient error.
     await pool.query(`UPDATE bulk_jobs SET total_count = 10 WHERE id = $1`, [jobId]);
-    expect(await processJob(pool, owner!, cfg, () => false, quiet)).toBe('error');
+    expect(await workerServices(cfg).moves.processJob(owner!)).toBe('error');
     const j = await jobRow(jobId);
     expect(j.error).toMatch(/check constraint/i);
     expect(j.status).toBe('processing');
@@ -132,9 +124,9 @@ describe('processJob', () => {
     const ws = await createWorkspace();
     const jobId = await insertJob(ws, await insertOpportunities(ws, 50));
     const cfg = workerCfg();
-    const owner = await claimJob(pool, cfg);
+    const owner = await claimJob(cfg);
     await pool.query(`UPDATE bulk_jobs SET attempt_count = 7 WHERE id = $1`, [jobId]);
-    expect(await processJob(pool, owner!, cfg, () => false, quiet)).toBe('lost_lease');
+    expect(await workerServices(cfg).moves.processJob(owner!)).toBe('lost_lease');
     expect((await jobRow(jobId)).moved_count).toBe(0);
   });
 });
