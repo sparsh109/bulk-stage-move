@@ -1,6 +1,7 @@
-node_modules
-dist
+**/node_modules
+**/dist
 .git
 .env
 bench-results
+coverage
 BUILD_SPEC.md
