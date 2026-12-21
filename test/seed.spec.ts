@@ -82,6 +82,44 @@ describe('seed --profile=small', () => {
     );
   });
 
+  it('--if-empty skips an already-seeded database without touching data (safe on container restart)', async () => {
+    // docker compose re-runs the seed service whenever api/worker are (re)started; it must never wipe data.
+    const [one] = (
+      await testPool().query<{ id: string }>(`SELECT id FROM opportunities WHERE workspace_id = $1 LIMIT 1`, [
+        LARGE_WS,
+      ])
+    ).rows;
+    await testPool().query(`UPDATE opportunities SET stage = 'on_hold', version = 99 WHERE id = $1`, [
+      one.id,
+    ]);
+    await testPool().query(
+      `INSERT INTO bulk_jobs (id, workspace_id, request_hash, filters, target_stage)
+                            VALUES (gen_random_uuid(), $1, 'h', '{}', 'on_hold')`,
+      [LARGE_WS],
+    );
+
+    await expect(
+      seed(TEST_DATABASE_URL, { profile: 'small', reset: false, ifEmpty: true, log: quiet }),
+    ).resolves.toBeUndefined();
+
+    const after = await testPool().query(
+      `SELECT stage, version::int AS version FROM opportunities WHERE id = $1`,
+      [one.id],
+    );
+    expect(after.rows[0]).toEqual({ stage: 'on_hold', version: 99 });
+    const jobs = await testPool().query(`SELECT count(*)::int AS n FROM bulk_jobs`);
+    expect(jobs.rows[0].n).toBe(1);
+    const total = await testPool().query(`SELECT count(*)::int AS n FROM opportunities`);
+    expect(total.rows[0].n).toBe(20000 + 2000 + 2500 + 3000 + 4000 + 5000);
+  });
+
+  it('--if-empty seeds an empty database', async () => {
+    await resetDb();
+    await seed(TEST_DATABASE_URL, { profile: 'small', reset: false, ifEmpty: true, log: quiet });
+    const total = await testPool().query(`SELECT count(*)::int AS n FROM opportunities`);
+    expect(total.rows[0].n).toBe(36500);
+  });
+
   it('--reset is idempotent and values are reproducible (setseed)', async () => {
     const sum = async () =>
       (await testPool().query(`SELECT sum(value)::text AS s, count(*)::int AS n FROM opportunities`)).rows[0];

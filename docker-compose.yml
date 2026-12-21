@@ -1,5 +1,5 @@
 # One command: `docker compose up --build`
-#   postgres → migrate → seed (small profile) → api + worker; `test` runs the full suite against bulk_test
+#   postgres → migrate → seed (small profile, only if empty) → api + worker; `test` runs the full suite against bulk_test
 #   and exits with its status. Re-run tests: `docker compose run --rm test`.
 #   Scale workers: `docker compose up --scale worker=3`.
 #   Host ports: PG_HOST_PORT (default 5432), API_HOST_PORT (default 3000) — e.g. when those are taken locally.
@@ -19,7 +19,8 @@ services:
 
   seed:
     build: .
-    command: npm run seed -- --profile=small --reset
+    # --if-empty, not --reset: compose re-runs this service whenever api/worker are (re)started.
+    command: npm run seed -- --profile=small --if-empty
     environment: { DATABASE_URL: postgres://postgres:postgres@postgres:5432/bulk }
     depends_on: { migrate: { condition: service_completed_successfully } }
 

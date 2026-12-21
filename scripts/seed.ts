@@ -2,7 +2,7 @@
  * Deterministic seed, generated entirely inside Postgres with generate_series (fast; nothing streams
  * through Node). Fixed workspace ids + setseed() make benchmark runs reproducible.
  *
- *   npm run seed -- --profile=small|full [--reset]
+ *   npm run seed -- --profile=small|full [--reset | --if-empty]
  */
 import * as dotenv from 'dotenv';
 import { Client } from 'pg';
@@ -51,6 +51,8 @@ function stageCaseSql(): string {
 export interface SeedOptions {
   profile: Profile;
   reset: boolean;
+  /** Seed only if none of the fixed workspaces has rows; otherwise exit 0 without changes. */
+  ifEmpty?: boolean;
   log?: (m: string) => void;
 }
 
@@ -71,6 +73,11 @@ export async function seed(databaseUrl: string, opts: SeedOptions): Promise<void
         `SELECT DISTINCT workspace_id FROM opportunities WHERE workspace_id = ANY($1::uuid[])`,
         [workspaces.map((w) => w.id)],
       );
+      if (existing.rowCount && opts.ifEmpty) {
+        // Safe re-run (docker compose re-runs this service whenever api/worker start): never touch data.
+        log(`already seeded (workspace ${existing.rows[0].workspace_id} has rows); skipping`);
+        return;
+      }
       if (existing.rowCount) {
         throw new Error(
           `workspace ${existing.rows[0].workspace_id} already has rows; re-run with --reset to start over`,
@@ -132,7 +139,10 @@ function parseArgs(argv: string[]): SeedOptions {
   const profileArg = argv.find((a) => a.startsWith('--profile='))?.split('=')[1] ?? 'small';
   if (!(profileArg in PROFILES))
     throw new Error(`--profile must be one of: ${Object.keys(PROFILES).join(', ')}`);
-  return { profile: profileArg as Profile, reset: argv.includes('--reset') };
+  const reset = argv.includes('--reset');
+  const ifEmpty = argv.includes('--if-empty');
+  if (reset && ifEmpty) throw new Error('--reset and --if-empty are mutually exclusive');
+  return { profile: profileArg as Profile, reset, ifEmpty };
 }
 
 if (require.main === module) {
