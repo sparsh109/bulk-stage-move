@@ -2,11 +2,12 @@
 #   postgres → migrate → seed (small profile) → api + worker; `test` runs the full suite against bulk_test
 #   and exits with its status. Re-run tests: `docker compose run --rm test`.
 #   Scale workers: `docker compose up --scale worker=3`.
+#   Host ports: PG_HOST_PORT (default 5432), API_HOST_PORT (default 3000) — e.g. when those are taken locally.
 services:
   postgres:
     image: postgres:16
     environment: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: bulk }
-    ports: ["5432:5432"]
+    ports: ["${PG_HOST_PORT:-5432}:5432"]      # host port configurable; containers use postgres:5432
     volumes: ["./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 2s, retries: 30 }
 
@@ -26,7 +27,7 @@ services:
     build: .
     command: node dist/apps/api/main.js
     environment: { DATABASE_URL: postgres://postgres:postgres@postgres:5432/bulk, PORT: "3000" }
-    ports: ["3000:3000"]
+    ports: ["${API_HOST_PORT:-3000}:3000"]
     depends_on: { seed: { condition: service_completed_successfully } }
 
   worker:
