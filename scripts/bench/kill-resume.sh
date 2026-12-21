@@ -30,7 +30,7 @@ if [ -n "$OUT" ]; then mkdir -p "$OUT"; exec > >(tee "$OUT/kill-resume.txt") 2>&
 now_ms() { node -e 'console.log(Date.now())'; }
 progress() { curl -s "$API/bulk-jobs/$JOB" -H "X-Workspace-Id: $WS"; }
 jget() { node -e "const j=JSON.parse(process.argv[1]); console.log(j[process.argv[2]])" "$1" "$2"; }
-line() { node -e "const j=JSON.parse(process.argv[1]); console.log(\`\${j.status.padEnd(10)} health=\${j.health.padEnd(8)} moved=\${j.movedCount} skipped=\${j.skippedCount} remaining=\${j.remainingCount} attempt=\${j.attemptCount} lease=\${j.leaseExpiresAt}\`)" "$1"; }
+line() { node -e "const j=JSON.parse(process.argv[1]); if (!j.status) { console.log('API ERROR: ' + process.argv[1]); process.exit(0); } console.log(\`\${j.status.padEnd(10)} health=\${j.health.padEnd(8)} moved=\${j.movedCount} skipped=\${j.skippedCount} remaining=\${j.remainingCount} attempt=\${j.attemptCount} lease=\${j.leaseExpiresAt}\`)" "$1"; }
 
 WORKER_PID=""
 start_worker() {
@@ -96,6 +96,7 @@ RESUMED=""
 LAST_PRINT=0
 while :; do
   P=$(progress)
+  case "$P" in *'"error":{'*) echo "progress endpoint error: $P" >&2; exit 1 ;; esac
   if [ -z "$RESUMED" ] && [ $(( $(now_ms) - LAST_PRINT )) -ge 1000 ]; then
     echo "  restarted +$(( ($(now_ms) - T_START) / 1000 ))s: $(line "$P")"; LAST_PRINT=$(now_ms)
   fi
