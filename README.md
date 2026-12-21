@@ -98,9 +98,16 @@ npm run start:worker     # in another terminal
 npm run lint && npm run typecheck
 ```
 
-`npm run setup` is idempotent. It uses, in order: a working `DATABASE_URL` already in `.env`; Docker
-(`docker compose up -d postgres`); a local server on `localhost:5432` (creates `bulk` and `bulk_test` for
-`$USER`). If none is available it prints install instructions.
+`npm run setup` is idempotent. It uses, in order:
+
+1. The server of the `DATABASE_URL` already in `.env`, if it answers. Missing `bulk` / `bulk_test` databases
+   are created, for example after a `dropdb`.
+2. Docker (`docker compose up -d postgres`) on host port `PG_HOST_PORT` (default 5432), only if that port is
+   free.
+3. A local server on `localhost:5432` (creates `bulk` and `bulk_test` for `$USER`).
+
+If none is available it prints install instructions. Verified paths: databases dropped with `.env` pointing
+at a local server; a stale Docker URL with 5432 taken by a local server; `PG_HOST_PORT=5433` with Docker.
 
 ## Seed
 

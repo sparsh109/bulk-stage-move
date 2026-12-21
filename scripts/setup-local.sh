@@ -23,6 +23,21 @@ if [ -f package-lock.json ]; then npm ci; else npm install; fi
 # ── 3. Resolve a database ───────────────────────────────────────────────────
 db_answers() { psql "$1" -Atqc 'SELECT 1' >/dev/null 2>&1; }
 
+# The server behind a database URL answers (via its `postgres` maintenance database), even if the database is gone.
+server_answers() { db_answers "${1%/*}/postgres"; }
+
+# Create the database named in a URL on its server if it does not exist yet (e.g. after a dropdb).
+ensure_db() {
+  local base="${1%/*}" name="${1##*/}"
+  name="${name%%\?*}"
+  if ! psql "$base/postgres" -Atqc "SELECT 1 FROM pg_database WHERE datname = '$name'" | grep -q 1; then
+    psql "$base/postgres" -qc "CREATE DATABASE \"$name\"" && echo "created database $name"
+  fi
+}
+
+# Something already listens on this host port (e.g. a local PostgreSQL on 5432).
+port_in_use() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1 || pg_isready -h localhost -p "$1" >/dev/null 2>&1; }
+
 env_value() { grep -E "^$1=" .env 2>/dev/null | head -1 | cut -d= -f2-; }
 
 write_env() { # $1 = base url without db name
@@ -35,20 +50,26 @@ EOF
 
 say "Resolving PostgreSQL"
 EXISTING_URL=$(env_value DATABASE_URL || true)
-if [ -n "${EXISTING_URL}" ] && command -v psql >/dev/null 2>&1 && db_answers "$EXISTING_URL"; then
-  echo "using existing .env DATABASE_URL"
+PG_PORT=${PG_HOST_PORT:-5432}
+DOCKER_OK=""
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then DOCKER_OK=1; fi
+if [ -n "${EXISTING_URL}" ] && command -v psql >/dev/null 2>&1 && server_answers "$EXISTING_URL"; then
+  echo "using the server from the existing .env DATABASE_URL"
   if [ -z "$(env_value TEST_DATABASE_URL || true)" ]; then
     echo "TEST_DATABASE_URL=${EXISTING_URL%/*}/bulk_test" >> .env
   fi
-elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-  echo "starting postgres via docker compose"
-  docker compose up -d postgres
+  ensure_db "$(env_value DATABASE_URL)"
+  ensure_db "$(env_value TEST_DATABASE_URL)"
+elif [ -n "$DOCKER_OK" ] && ! port_in_use "$PG_PORT"; then
+  echo "starting postgres via docker compose on host port $PG_PORT"
+  PG_HOST_PORT=$PG_PORT docker compose up -d postgres
   for _ in $(seq 1 60); do
     if docker compose exec -T postgres pg_isready -U postgres >/dev/null 2>&1; then break; fi
     sleep 1
   done
-  write_env "postgres://postgres:postgres@localhost:5432"
+  write_env "postgres://postgres:postgres@localhost:$PG_PORT"
 elif command -v psql >/dev/null 2>&1 && pg_isready -h localhost -p 5432 >/dev/null 2>&1; then
+  [ -n "$DOCKER_OK" ] && echo "host port $PG_PORT is in use, so not starting Docker postgres (set PG_HOST_PORT to use another port)"
   echo "using local postgres on localhost:5432 as $USER"
   createdb -h localhost bulk 2>/dev/null || true
   createdb -h localhost bulk_test 2>/dev/null || true
