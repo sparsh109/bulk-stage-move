@@ -18,9 +18,7 @@ import {
   testPool,
 } from '@bulk/shared/fixtures';
 import { buildTestApp } from '../helpers/api';
-import { runToCompletion, workerCfg, workerServices } from '../helpers/worker';
-
-const claimJob = (c = workerCfg()) => workerServices(c).claims.claim();
+import { claimById, runToCompletion, workerCfg } from '../helpers/worker';
 
 let app: Express;
 let pool: Pool;
@@ -48,11 +46,14 @@ it('overlapping date ranges: each overlapping opportunity gets exactly one bulk 
   expect(j1.body.jobId).not.toBe(j2.body.jobId);
 
   const cfg = workerCfg();
-  for (const expected of [j1.body.jobId, j2.body.jobId]) {
-    const c = await claimJob(cfg);
-    expect(c?.id).toBe(expected); // one running job per workspace → strictly sequential, oldest first
-    expect(await runToCompletion(c!, cfg)).toBe('completed');
-  }
+  // One running job per workspace → strictly sequential: job 2 cannot be claimed while job 1 runs.
+  const c1 = await claimById(j1.body.jobId, cfg);
+  expect(c1?.id).toBe(j1.body.jobId);
+  expect(await claimById(j2.body.jobId, cfg)).toBeNull();
+  expect(await runToCompletion(c1!, cfg)).toBe('completed');
+  const c2 = await claimById(j2.body.jobId, cfg);
+  expect(c2?.id).toBe(j2.body.jobId);
+  expect(await runToCompletion(c2!, cfg)).toBe('completed');
 
   expect(await jobRow(j1.body.jobId)).toMatchObject({ moved_count: 500, skipped_count: 0 });
   // Submit counted 600 for job 2; by the time its snapshot ran, the overlap had already moved.

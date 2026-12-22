@@ -19,7 +19,7 @@ import {
   resetDb,
   testPool,
 } from '@bulk/shared/fixtures';
-import { captureLogger, workerCfg, workerServices } from '../helpers/worker';
+import { captureLogger, claimById, workerCfg, workerServices } from '../helpers/worker';
 
 let pool: Pool;
 beforeAll(() => {
@@ -28,7 +28,7 @@ beforeAll(() => {
 afterAll(closeTestPool);
 beforeEach(resetDb);
 
-const claimJob = (c = workerCfg()) => workerServices(c).claims.claim();
+const claimJob = (id: string, c = workerCfg()) => claimById(id, c);
 
 async function lockRow(id: string): Promise<PoolClient> {
   const c = await pool.connect();
@@ -43,7 +43,7 @@ describe('BulkMoveService.processJob', () => {
     const ids = await insertOpportunities(ws, 300);
     const jobId = await insertJob(ws, ids);
     const cfg = workerCfg({ BATCH_LOCK_TIMEOUT_MS: 200 });
-    const owner = await claimJob(cfg);
+    const owner = await claimJob(jobId, cfg);
 
     const sorted = [...ids].sort();
     const holder = await lockRow(sorted[150]); // inside batch 2
@@ -68,7 +68,7 @@ describe('BulkMoveService.processJob', () => {
     const ids = await insertOpportunities(ws, 300);
     const jobId = await insertJob(ws, ids);
     const cfg = workerCfg({ BATCH_LOCK_TIMEOUT_MS: 100, BATCH_MAX_TRANSIENT_RETRIES: 2 });
-    const owner = await claimJob(cfg);
+    const owner = await claimJob(jobId, cfg);
     const holder = await lockRow([...ids].sort()[150]);
     try {
       expect(await workerServices(cfg).moves.processJob(owner!)).toBe('gave_up');
@@ -80,7 +80,7 @@ describe('BulkMoveService.processJob', () => {
     expect(j).toMatchObject({ status: 'processing', moved_count: 100 });
     expect(j.locked_until.getTime()).toBeLessThan(Date.now());
     // Another claim continues where it stopped.
-    const next = await claimJob(cfg);
+    const next = await claimJob(jobId, cfg);
     expect(next?.token).toBe(2);
     expect(await workerServices(cfg).moves.processJob(next!)).toBe('completed');
     await assertJobCorrect(jobId);
@@ -90,7 +90,7 @@ describe('BulkMoveService.processJob', () => {
     const ws = await createWorkspace();
     const jobId = await insertJob(ws, await insertOpportunities(ws, 500));
     const cfg = workerCfg();
-    const owner = await claimJob(cfg);
+    const owner = await claimJob(jobId, cfg);
     // Abort right after the 2nd committed batch: the loop must stop before starting a 3rd.
     const stop = new AbortController();
     let batches = 0;
@@ -108,7 +108,7 @@ describe('BulkMoveService.processJob', () => {
     const ws = await createWorkspace();
     const jobId = await insertJob(ws, await insertOpportunities(ws, 50));
     const cfg = workerCfg();
-    const owner = await claimJob(cfg);
+    const owner = await claimJob(jobId, cfg);
     // Trip the counters CHECK (moved + skipped <= total) by shrinking total_count below one batch:
     // step (5) then fails with 23514, a non-transient error.
     await pool.query(`UPDATE bulk_jobs SET total_count = 10 WHERE id = $1`, [jobId]);
@@ -124,7 +124,7 @@ describe('BulkMoveService.processJob', () => {
     const ws = await createWorkspace();
     const jobId = await insertJob(ws, await insertOpportunities(ws, 50));
     const cfg = workerCfg();
-    const owner = await claimJob(cfg);
+    const owner = await claimJob(jobId, cfg);
     await pool.query(`UPDATE bulk_jobs SET attempt_count = 7 WHERE id = $1`, [jobId]);
     expect(await workerServices(cfg).moves.processJob(owner!)).toBe('lost_lease');
     expect((await jobRow(jobId)).moved_count).toBe(0);

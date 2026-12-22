@@ -18,10 +18,10 @@ import {
 } from '@bulk/shared/fixtures';
 import type { ClaimedJob } from '@bulk/shared';
 import type { Pool } from 'pg';
-import { runToCompletion, workerCfg, workerServices } from '../helpers/worker';
+import { claimById, runToCompletion, workerCfg, workerServices } from '../helpers/worker';
 
 const cfg = workerCfg({ BATCH_SIZE: 100 });
-const claimJob = (c = cfg) => workerServices(c).claims.claim();
+const claimJob = (id: string, c = cfg) => claimById(id, c);
 const runBatch = (job: ClaimedJob) => workerServices(cfg).moves.runBatch(job);
 let pool: Pool;
 beforeAll(() => {
@@ -48,10 +48,10 @@ describe('fencing token', () => {
     const ws = await createWorkspace();
     const jobId = await insertJob(ws, await insertOpportunities(ws, 250, { stage: 'qualified' }));
 
-    const owner1 = await claimJob(cfg);
+    const owner1 = await claimJob(jobId, cfg);
     expect(owner1?.token).toBe(1);
     await expireLease(jobId);
-    const owner2 = await claimJob(cfg);
+    const owner2 = await claimJob(jobId, cfg);
     expect(owner2?.token).toBe(2);
 
     const before = await snapshotState(ws, jobId);
@@ -78,7 +78,7 @@ describe('fencing token', () => {
   it('every batch renews the lease (heartbeat)', async () => {
     const ws = await createWorkspace();
     const jobId = await insertJob(ws, await insertOpportunities(ws, 150));
-    const owner = await claimJob(cfg);
+    const owner = await claimJob(jobId, cfg);
     await pool.query(`UPDATE bulk_jobs SET locked_until = now() + interval '100 ms' WHERE id = $1`, [jobId]);
     await runBatch(owner!);
     const j = await jobRow(jobId);
@@ -88,7 +88,7 @@ describe('fencing token', () => {
   it('a completed or failed job cannot be written to, even with the right token', async () => {
     const ws = await createWorkspace();
     const jobId = await insertJob(ws, await insertOpportunities(ws, 10));
-    const owner = await claimJob(cfg);
+    const owner = await claimJob(jobId, cfg);
     await pool.query(`UPDATE bulk_jobs SET status = 'failed' WHERE id = $1`, [jobId]);
     expect((await runBatch(owner!)).outcome).toBe('lost_lease');
     const items = await pool.query(`SELECT count(*)::int AS n FROM bulk_job_items WHERE status <> 'pending'`);

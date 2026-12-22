@@ -19,7 +19,7 @@ import {
   testPool,
 } from '@bulk/shared/fixtures';
 import { buildTestApp } from '../helpers/api';
-import { runToCompletion, workerCfg, workerServices } from '../helpers/worker';
+import { claimById, runToCompletion, workerCfg, workerServices } from '../helpers/worker';
 
 let app: Express;
 let pool: Pool;
@@ -43,8 +43,8 @@ describe('concurrent edits — deterministic', () => {
     expect(job.status).toBe(202);
     const jobId = job.body.jobId;
 
-    const { claims, snapshot } = workerServices();
-    const claimed = await claims.claim();
+    const { snapshot } = workerServices();
+    const claimed = await claimById(jobId);
     expect(await snapshot.run(claimed!)).toBe('done'); // versions captured here
 
     const edited = ids.slice(500, 510);
@@ -83,8 +83,8 @@ describe('concurrent edits — race', () => {
     const jobId = job.body.jobId as string;
     const cfg = workerCfg({ BATCH_SIZE: 50 });
 
-    const { claims, moves, snapshot } = workerServices(cfg);
-    const claimed = await claims.claim();
+    const { moves, snapshot } = workerServices(cfg);
+    const claimed = await claimById(jobId, cfg);
     expect(await snapshot.run(claimed!)).toBe('done');
     let done = false;
     const run = moves.processJob(claimed!).finally(() => {

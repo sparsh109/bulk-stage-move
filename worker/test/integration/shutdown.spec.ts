@@ -13,9 +13,11 @@ import {
   jobRow,
   resetDb,
   testPool,
+  testQueue,
   waitFor,
 } from '@bulk/shared/fixtures';
-import { workerCfg, workerServices } from '../helpers/worker';
+import { BulkJobDispatcher } from '@bulk/shared/messaging';
+import { claimById, workerCfg, workerServices } from '../helpers/worker';
 import { spawnWorker } from '../helpers/worker-process';
 
 beforeEach(resetDb);
@@ -32,6 +34,7 @@ it('SIGTERM mid-batch: the batch commits, the lease is released, exit 0; the job
   await holder.query('SELECT 1 FROM opportunities WHERE id = $1 FOR UPDATE', [[...ids].sort()[150]]);
 
   const w = spawnWorker({ BATCH_LOCK_TIMEOUT_MS: '1400', BATCH_STATEMENT_TIMEOUT_MS: '1500' });
+  await new BulkJobDispatcher(testQueue(), 1000).dispatch(jobId, ws); // inserted directly: tell the worker
   try {
     await waitFor(async () => (await jobRow(jobId)).moved_count === 100, 20000); // batch 1 done, 2 blocked
     await new Promise((r) => setTimeout(r, 100));
@@ -56,8 +59,8 @@ it('SIGTERM mid-batch: the batch commits, the lease is released, exit 0; the job
   expect(pending.rows[0].n).toBe(100);
 
   // A new worker re-claims immediately and finishes.
-  const { claims, moves } = workerServices(workerCfg());
-  const owner = await claims.claim();
+  const { moves } = workerServices(workerCfg());
+  const owner = await claimById(jobId);
   expect(owner).toMatchObject({ id: jobId, token: 2 });
   expect(await moves.processJob(owner!)).toBe('completed');
   await assertJobCorrect(jobId);

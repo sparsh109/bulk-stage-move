@@ -21,7 +21,7 @@ import {
   waitFor,
 } from '@bulk/shared/fixtures';
 import { buildTestApp } from '../helpers/api';
-import { workerCfg, workerServices } from '../helpers/worker';
+import { claimById, workerCfg, workerServices } from '../helpers/worker';
 import { spawnWorker } from '../helpers/worker-process';
 
 let app: Express;
@@ -88,8 +88,8 @@ describe('crash mid-transaction and resume', () => {
     });
 
     // A new owner re-claims (token 2) and resumes from the pending cursor.
-    const { claims, moves } = workerServices(workerCfg());
-    const owner = await claims.claim();
+    const { moves } = workerServices(workerCfg());
+    const owner = await claimById(jobId);
     expect(owner).toMatchObject({ id: jobId, token: 2 });
     expect(await moves.processJob(owner!)).toBe('completed');
 

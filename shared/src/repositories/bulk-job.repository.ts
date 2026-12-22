@@ -1,5 +1,6 @@
 import type {
   BulkJobProgressRow,
+  BulkJobStatus,
   BulkJobSummaryRow,
   CanonicalFilter,
   SnapshotState,
@@ -13,8 +14,61 @@ export interface ClaimedRow {
   attempt_count: number;
 }
 
+/** What a worker needs to classify a message whose job it could not claim. */
+export interface DispatchStateRow {
+  status: BulkJobStatus;
+  /** The current owner's lease is in the future (null when there is no lease). */
+  lease_live: boolean | null;
+  blocked_by: string | null;
+}
+
 /** Recorded on a job whose snapshot hit MAX_BULK_SIZE (rows moved INTO the filter after submit). */
 export const SNAPSHOT_TRUNCATED = 'snapshot truncated at cap';
+
+/**
+ * The claim predicate, shared by every claim and by the sweep so they can never disagree. On `bulk_jobs j`:
+ * queued, or processing with an expired lease (its worker died). NOT EXISTS (liveness fix, see DESIGN.md): a
+ * QUEUED job is blocked by ANY processing job of its workspace (live or expired); an expired job only by a live
+ * one. Otherwise an older queued job is picked ahead of a stalled one, hits uq_one_running_per_ws on every
+ * attempt, and the stalled job is never resumed.
+ */
+const CLAIMABLE = `(j.status = 'queued' OR (j.status = 'processing' AND j.locked_until < now()))
+           AND NOT EXISTS (
+             SELECT 1 FROM bulk_jobs a
+             WHERE a.workspace_id = j.workspace_id AND a.id <> j.id
+               AND a.status = 'processing'
+               AND (j.status = 'queued' OR a.locked_until > now()))`;
+
+/** The job blocking `j`, if any: the same rule as the NOT EXISTS of CLAIMABLE (used by progress and dispatch). */
+const BLOCKED_BY = `(SELECT a.id FROM bulk_jobs a
+          WHERE a.workspace_id = j.workspace_id AND a.id <> j.id
+            AND a.status = 'processing'
+            AND (j.status = 'queued' OR a.locked_until > now())
+          LIMIT 1)`;
+
+/**
+ * Takes ownership of the job in `picked`, in the same statement:
+ * claimed — lease from a parameter (no interpolation); attempt_count + 1 is the new fencing token. A new
+ *   attempt clears the previous attempt's error, but not the permanent snapshot-truncation note.
+ * served — stamps the workspace, so least-recently-served ordering can never lag a claim.
+ * Parameters: $1 lease seconds, $2 SNAPSHOT_TRUNCATED.
+ */
+const CLAIM_PICKED = `claimed AS (
+         UPDATE bulk_jobs b
+         SET status        = 'processing',
+             locked_until  = now() + $1::int * interval '1 second',
+             attempt_count = b.attempt_count + 1,
+             started_at    = coalesce(b.started_at, now()),
+             error         = CASE WHEN b.error = $2 THEN b.error ELSE NULL END
+         FROM picked
+         WHERE b.id = picked.id
+         RETURNING b.id, b.workspace_id, b.target_stage, b.attempt_count
+       ),
+       served AS (
+         UPDATE workspaces w SET last_bulk_claim_at = now()
+         FROM claimed c WHERE w.id = c.workspace_id
+       )
+       SELECT id, workspace_id, target_stage, attempt_count FROM claimed`;
 
 const SUMMARY_COLUMNS = 'id, status, total_count, created_at, snapshot_done, matched_at_submit';
 
@@ -84,12 +138,7 @@ export class BulkJobRepository {
    */
   async findForProgress(db: Queryable, workspaceId: string, id: string): Promise<BulkJobProgressRow | null> {
     const r = await db.query<BulkJobProgressRow>(
-      `SELECT j.*, now() AS db_now,
-         (SELECT a.id FROM bulk_jobs a
-          WHERE a.workspace_id = j.workspace_id AND a.id <> j.id
-            AND a.status = 'processing'
-            AND (j.status = 'queued' OR a.locked_until > now())
-          LIMIT 1) AS blocked_by
+      `SELECT j.*, now() AS db_now, ${BLOCKED_BY} AS blocked_by
        FROM bulk_jobs j
        WHERE j.id = $1 AND j.workspace_id = $2`,
       [id, workspaceId],
@@ -105,45 +154,49 @@ export class BulkJobRepository {
   async claim(db: Queryable, leaseSeconds: number): Promise<ClaimedRow | null> {
     // picked — the candidate. FOR UPDATE OF j SKIP LOCKED: concurrent claimers never block each other, and a
     //   job whose row is locked by an in-flight batch transaction is skipped (workspaces rows are not locked).
-    //   NOT EXISTS (liveness fix, see DESIGN.md): a QUEUED job is blocked by ANY processing job of its
-    //   workspace (live or expired); an expired job only by a live one. Otherwise an older queued job is picked
-    //   ahead of a stalled one, hits uq_one_running_per_ws on every poll, and the stalled job is never resumed.
     //   ORDER BY: reclaims first; then workspaces never served (NULLS FIRST) or served longest ago; then age.
-    // claimed — lease from a parameter (no interpolation); attempt_count + 1 is the new fencing token. A new
-    //   attempt clears the previous attempt's error, but not the permanent snapshot-truncation note.
-    // served — stamps the workspace in the SAME statement, so the fairness order can never lag a claim.
     const r = await db.query<ClaimedRow>(
       `WITH picked AS (
          SELECT j.id
          FROM bulk_jobs j
          JOIN workspaces w ON w.id = j.workspace_id
-         WHERE (j.status = 'queued' OR (j.status = 'processing' AND j.locked_until < now()))
-           AND NOT EXISTS (
-             SELECT 1 FROM bulk_jobs a
-             WHERE a.workspace_id = j.workspace_id AND a.id <> j.id
-               AND a.status = 'processing'
-               AND (j.status = 'queued' OR a.locked_until > now()))
+         WHERE ${CLAIMABLE}
          ORDER BY (j.status = 'processing') DESC, w.last_bulk_claim_at ASC NULLS FIRST, j.created_at
          FOR UPDATE OF j SKIP LOCKED
          LIMIT 1
        ),
-       claimed AS (
-         UPDATE bulk_jobs b
-         SET status        = 'processing',
-             locked_until  = now() + $1::int * interval '1 second',
-             attempt_count = b.attempt_count + 1,
-             started_at    = coalesce(b.started_at, now()),
-             error         = CASE WHEN b.error = $2 THEN b.error ELSE NULL END
-         FROM picked
-         WHERE b.id = picked.id
-         RETURNING b.id, b.workspace_id, b.target_stage, b.attempt_count
-       ),
-       served AS (
-         UPDATE workspaces w SET last_bulk_claim_at = now()
-         FROM claimed c WHERE w.id = c.workspace_id
-       )
-       SELECT id, workspace_id, target_stage, attempt_count FROM claimed`,
+       ${CLAIM_PICKED}`,
       [leaseSeconds, SNAPSHOT_TRUNCATED],
+    );
+    return r.rows[0] ?? null;
+  }
+
+  /**
+   * Claim ONE named job (what a BullMQ message asks for). Same predicate, fencing token, error reset and served
+   * stamp as `claim`; null when it is not claimable right now (dispatchState says why).
+   * FOR UPDATE SKIP LOCKED: a job whose row is locked by its owner's in-flight batch is not waited for.
+   * Throws 23505 (uq_one_running_per_ws) when a concurrent claim of another job of the workspace won the race.
+   */
+  async claimById(db: Queryable, id: string, leaseSeconds: number): Promise<ClaimedRow | null> {
+    const r = await db.query<ClaimedRow>(
+      `WITH picked AS (
+         SELECT j.id
+         FROM bulk_jobs j
+         WHERE j.id = $3 AND ${CLAIMABLE}
+         FOR UPDATE OF j SKIP LOCKED
+       ),
+       ${CLAIM_PICKED}`,
+      [leaseSeconds, SNAPSHOT_TRUNCATED, id],
+    );
+    return r.rows[0] ?? null;
+  }
+
+  /** Why a job could not be claimed: its status, whether a lease is live, and the job blocking it. */
+  async dispatchState(db: Queryable, id: string): Promise<DispatchStateRow | null> {
+    const r = await db.query<DispatchStateRow>(
+      `SELECT j.status, j.locked_until > now() AS lease_live, ${BLOCKED_BY} AS blocked_by
+       FROM bulk_jobs j WHERE j.id = $1`,
+      [id],
     );
     return r.rows[0] ?? null;
   }

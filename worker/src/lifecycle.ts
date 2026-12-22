@@ -16,10 +16,11 @@ export interface ShutdownRequest {
 }
 
 /**
- * Graceful shutdown of the worker (spec §8.2):
- *  1. abort the runner's signal → slots stop claiming; idle sleeps end immediately;
- *  2. a busy slot finishes its CURRENT batch transaction, releases its lease (fenced) and returns;
- *  3. wait for every slot or SHUTDOWN_TIMEOUT_MS — on timeout exit 1 without waiting for the pool (a slot
+ * Graceful shutdown of the worker (spec §8.2, BullMQ spec §2.5):
+ *  1. abort the runner's signal → the BullMQ consumer stops taking messages (worker.close());
+ *  2. a busy processor finishes its CURRENT transaction, releases its lease (fenced) and re-queues its message
+ *     so another worker continues at once; the consumer closes its Redis connection;
+ *  3. wait for the consumer or SHUTDOWN_TIMEOUT_MS — on timeout exit 1 without waiting for the pool (a slot
  *     still holds a client); its lease expires and the job is re-claimed, which is still safe;
  *  4. end the pool and exit 0.
  */

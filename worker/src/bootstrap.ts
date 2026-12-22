@@ -7,7 +7,8 @@ import {
 } from '@bulk/shared/repositories';
 import type { Pool } from 'pg';
 import { loadWorkerConfig, WorkerConfig } from './config/env';
-import { BulkMoveJobRunner } from './jobs/bulk-move.jobs';
+import { BulkMoveProcessor } from './jobs/bulk-move.processor';
+import { BulkQueueConsumer } from './jobs/bulk-queue.consumer';
 import { WorkerLifecycle } from './lifecycle';
 import { BatchHooks, BulkMoveService } from './services/bulk-move.service';
 import { SnapshotHooks, SnapshotService } from './services/snapshot.service';
@@ -40,8 +41,8 @@ export function createWorker({ config, logger, pool, hooks = {} }: WorkerDeps) {
     hooks.snapshot,
   );
   const moves = new BulkMoveService(pool, jobs, items, opportunities, loop, config, logger, hooks.batch);
-  const runner = new BulkMoveJobRunner(claims, snapshot, moves, config, logger);
-  return { claims, snapshot, moves, runner };
+  const processor = new BulkMoveProcessor(claims, snapshot, moves, config, logger);
+  return { claims, snapshot, moves, processor };
 }
 
 function main(): void {
@@ -66,8 +67,15 @@ function main(): void {
       beforeCommit: createCrashHook(config.CRASH_DURING_SNAPSHOT_AFTER_CHUNKS, logger, 'snapshot chunk'),
     },
   };
-  const { runner } = createWorker({ config, logger, pool, hooks });
-  const lifecycle = new WorkerLifecycle({ runner, pool, logger, config, exit: (code) => process.exit(code) });
+  const { processor } = createWorker({ config, logger, pool, hooks });
+  const consumer = new BulkQueueConsumer(processor, config, logger);
+  const lifecycle = new WorkerLifecycle({
+    runner: consumer,
+    pool,
+    logger,
+    config,
+    exit: (code) => process.exit(code),
+  });
   lifecycle.start();
 
   // Graceful stop exits 0, so `docker compose stop` reports a clean stop.

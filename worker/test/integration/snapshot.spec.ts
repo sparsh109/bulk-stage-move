@@ -22,7 +22,7 @@ import {
   waitFor,
 } from '@bulk/shared/fixtures';
 import { buildTestApp } from '../helpers/api';
-import { workerCfg, workerServices } from '../helpers/worker';
+import { claimById, workerCfg, workerServices } from '../helpers/worker';
 import { spawnWorker } from '../helpers/worker-process';
 
 let app: Express;
@@ -62,8 +62,8 @@ describe('snapshot phase', () => {
     expect((await q(`SELECT 1 FROM opportunity_transitions`)).length).toBe(0);
 
     await waitFor(async () => (await jobRow(jobId)).locked_until < new Date(), 5000);
-    const { claims, snapshot, moves } = workerServices(workerCfg({ SNAPSHOT_CHUNK_SIZE: 100 }));
-    const owner = await claims.claim();
+    const { snapshot, moves } = workerServices(workerCfg({ SNAPSHOT_CHUNK_SIZE: 100 }));
+    const owner = await claimById(jobId);
     expect(owner).toMatchObject({ id: jobId, token: 2 });
     expect(await snapshot.run(owner!)).toBe('done');
     expect(await jobRow(jobId)).toMatchObject({ snapshot_done: true, total_count: 1000 });
@@ -78,8 +78,8 @@ describe('snapshot phase', () => {
     const jobId = await submit(ws, { stage: 'qualified' });
     const late = await insertOpportunities(ws, 30, { stage: 'qualified' }); // match the filter, but too late
 
-    const { claims, snapshot, moves } = workerServices();
-    const owner = await claims.claim();
+    const { snapshot, moves } = workerServices();
+    const owner = await claimById(jobId);
     expect(await snapshot.run(owner!)).toBe('done');
     expect(await moves.processJob(owner!)).toBe('completed');
 
@@ -102,8 +102,8 @@ describe('snapshot phase', () => {
       expect(r.status).toBe(200);
     }
 
-    const { claims, snapshot, moves } = workerServices();
-    const owner = await claims.claim();
+    const { snapshot, moves } = workerServices();
+    const owner = await claimById(jobId);
     expect(await snapshot.run(owner!)).toBe('done');
     expect(await moves.processJob(owner!)).toBe('completed');
 
@@ -136,8 +136,8 @@ describe('snapshot phase', () => {
     );
 
     const cfg = workerCfg({ MAX_BULK_SIZE: CAP });
-    const { claims, snapshot } = workerServices(cfg);
-    const owner = await claims.claim();
+    const { snapshot } = workerServices(cfg);
+    const owner = await claimById(jobId, cfg);
     expect(await snapshot.run(owner!)).toBe('done');
     expect(await jobRow(jobId)).toMatchObject({
       snapshot_done: true,
@@ -146,7 +146,7 @@ describe('snapshot phase', () => {
     });
 
     await expireLease(jobId); // the worker dies; a new attempt must not erase the note
-    const again = await claims.claim();
+    const again = await claimById(jobId, cfg);
     expect(again?.token).toBe(2);
     expect((await jobRow(jobId)).error).toBe('snapshot truncated at cap');
     expect(await workerServices(cfg).moves.processJob(again!)).toBe('completed');
@@ -162,10 +162,10 @@ describe('snapshot phase', () => {
     const ws = await createWorkspace();
     await insertOpportunities(ws, 50, { stage: 'qualified' });
     const jobId = await submit(ws, { stage: 'qualified' });
-    const { claims, snapshot } = workerServices();
-    const owner1 = await claims.claim();
+    const { snapshot } = workerServices();
+    const owner1 = await claimById(jobId);
     await expireLease(jobId);
-    const owner2 = await claims.claim();
+    const owner2 = await claimById(jobId);
     expect(owner2?.token).toBe(2);
 
     expect(await snapshot.runChunk(owner1!)).toMatchObject({ outcome: 'lost_lease' });
