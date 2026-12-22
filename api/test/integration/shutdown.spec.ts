@@ -79,6 +79,7 @@ it('drains in-flight requests, answers 503 meanwhile, then ends the pool and exi
     config,
     logger: createLogger({ service: 'api', level: 'silent' }),
     pool,
+    dispatcher: { dispatch: async () => 'created' }, // no bulk submit in this test
     exit,
   });
   const server = app.listen(0);

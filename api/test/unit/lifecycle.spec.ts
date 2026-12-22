@@ -90,6 +90,42 @@ describe('ApiLifecycle', () => {
     expect(exit).toHaveBeenCalledWith(1);
   });
 
+  it('closes the queue connection after the HTTP drain and before the pool', async () => {
+    const order: string[] = [];
+    const server = fakeServer();
+    const lifecycle = new ApiLifecycle({
+      logger,
+      pool: { end: async () => void order.push('pool.end') },
+      config: { SHUTDOWN_TIMEOUT_MS: 50 },
+      exit: (code) => void order.push(`exit ${code}`),
+      closeQueue: async () => void order.push('queue.close'),
+    });
+    lifecycle.attach(server);
+    const res = hangingRequest(lifecycle);
+    const done = lifecycle.shutdown({ reason: 'SIGTERM' });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(order).toEqual([]); // a request is still in flight: nothing is closed yet
+    res.emit('finish');
+    await done;
+    expect(order).toEqual(['queue.close', 'pool.end', 'exit 0']);
+  });
+
+  it('a failing queue close is logged and does not change the exit code', async () => {
+    const pool = { end: jest.fn().mockResolvedValue(undefined) };
+    const exit = jest.fn();
+    const lifecycle = new ApiLifecycle({
+      logger,
+      pool,
+      config: { SHUTDOWN_TIMEOUT_MS: 50 },
+      exit,
+      closeQueue: () => Promise.reject(new Error('redis gone')),
+    });
+    lifecycle.attach(fakeServer());
+    await lifecycle.shutdown({ reason: 'SIGTERM' });
+    expect(pool.end).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledWith(0);
+  });
+
   it('shutdown middleware: once shutting down, new requests get 503 SERVICE_UNAVAILABLE with Retry-After and Connection: close', async () => {
     const { lifecycle } = setup(5000);
     hangingRequest(lifecycle); // keeps the drain open while we probe the gate

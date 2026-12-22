@@ -92,7 +92,12 @@ describe('error mapping', () => {
     const config = loadApiConfig(process.env);
     const pool = createPool({ connectionString: TEST_DATABASE_URL, max: 1, applicationName: 'http-spec' });
     await pool.end(); // every query now throws "Cannot use a pool after calling end on the pool"
-    const broken = createApi({ config, logger: createLogger({ service: 'api', level: 'silent' }), pool }).app;
+    const broken = createApi({
+      config,
+      logger: createLogger({ service: 'api', level: 'silent' }),
+      pool,
+      dispatcher: { dispatch: async () => 'created' }, // never reached: no bulk submit in this test
+    }).app;
     const r = await request(broken)
       .get('/opportunities?stage=qualified')
       .set('X-Workspace-Id', '9b2f8a52-6c1e-4b8e-9f3a-2d7c1e5b4a90');

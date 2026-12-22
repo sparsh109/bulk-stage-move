@@ -22,6 +22,11 @@ import {
 } from '../domains/bulk-job.health';
 import type { BulkFilterInput } from '../schemas/bulk-job.schemas';
 
+/** Tells a worker that a job exists (BulkJobDispatcher in production). Ownership is decided in Postgres. */
+export interface JobDispatcher {
+  dispatch(bulkJobId: string, workspaceId: string): Promise<unknown>;
+}
+
 export interface BulkJobServiceConfig {
   MAX_BULK_SIZE: number;
   SNAPSHOT_COUNT_TIMEOUT_MS: number;
@@ -79,6 +84,7 @@ export class BulkJobService {
     private readonly pool: Pool,
     private readonly jobs: BulkJobRepository,
     private readonly opportunities: OpportunityRepository,
+    private readonly dispatcher: JobDispatcher,
     private readonly config: BulkJobServiceConfig,
     private readonly logger: Logger,
   ) {}
@@ -123,16 +129,37 @@ export class BulkJobService {
           { workspaceId, jobId: r.result.jobId, total: r.result.totalCount },
           'bulk job created',
         );
+        // AFTER the commit (tryCreate has returned): a worker must never receive a job it cannot see yet.
+        // A job born completed has nothing to run.
+        if (r.result.status !== 'completed') await this.dispatch(r.result.jobId, workspaceId);
         return r.result;
       }
       // Conflict: an identical job is (or just was) active. Return it — a retry gets the same answer as the
       // original request: 202, never 409.
       const existing = await this.jobs.findActiveByHash(this.pool, workspaceId, hash);
-      if (existing) return toResult(existing, true);
+      if (existing) {
+        // Dispatch again: a no-op while the message exists (dedupe by jobId), and it heals a message that was
+        // lost (failed dispatch, Redis data loss) without waiting for the sweep.
+        await this.dispatch(existing.id, workspaceId);
+        return toResult(existing, true);
+      }
       // The active job finished between our conflict and our read → try to create again.
     }
     // Practically unreachable: needs an identical job to finish inside each of 3 tiny windows.
     throw new ServiceUnavailableError('RETRY_LATER', 'Please retry the request');
+  }
+
+  /**
+   * Never fails the request: the job is already committed in Postgres, which is the source of truth. If Redis is
+   * down or slow (bounded by DISPATCH_TIMEOUT_MS), the worker's sweep dispatches the job later.
+   */
+  private async dispatch(jobId: string, workspaceId: string): Promise<void> {
+    try {
+      const result = await this.dispatcher.dispatch(jobId, workspaceId);
+      this.logger.debug({ jobId, workspaceId, result }, 'bulk job dispatched');
+    } catch (err) {
+      this.logger.warn({ err, jobId, workspaceId }, 'dispatch failed; the sweep will dispatch this job');
+    }
   }
 
   /** Progress of one job, as committed. 404 if it does not exist in this workspace. */

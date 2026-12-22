@@ -6,6 +6,7 @@ import {
   TransitionRepository,
   WorkspaceRepository,
 } from '@bulk/shared/repositories';
+import { BulkJobDispatcher, createBulkQueue, createRedisConnection } from '@bulk/shared/messaging';
 import type { Express } from 'express';
 import type { Pool } from 'pg';
 import { HttpApp } from './app';
@@ -14,23 +15,34 @@ import { ApiLifecycle } from './lifecycle';
 import { shutdownMiddleware } from './middlewares/shutdown.middleware';
 import { BulkJobController } from './controllers/bulk-job.controller';
 import { OpportunityController } from './controllers/opportunity.controller';
-import { BulkJobService } from './services/bulk-job.service';
+import { BulkJobService, JobDispatcher } from './services/bulk-job.service';
 import { OpportunityService } from './services/opportunity.service';
 
 export interface ApiDeps {
   config: ApiConfig;
   logger: Logger;
   pool: Pool;
+  /** Post-commit dispatch of new bulk jobs (BullMQ in production, the test queue in tests). */
+  dispatcher: JobDispatcher;
+  /** Closes the dispatcher's Redis connection during shutdown, after the HTTP drain. */
+  closeQueue?: () => Promise<void>;
   /** Called with the exit code when shutdown completes (process.exit in production). */
   exit?: (code: number) => void;
 }
 
 /** Composition root: the only place the api's classes are instantiated (tests reuse it). */
-export function createApi({ config, logger, pool, exit = (code) => process.exit(code) }: ApiDeps): {
+export function createApi({
+  config,
+  logger,
+  pool,
+  dispatcher,
+  closeQueue,
+  exit = (code) => process.exit(code),
+}: ApiDeps): {
   app: Express;
   lifecycle: ApiLifecycle;
 } {
-  const lifecycle = new ApiLifecycle({ logger, pool, config, exit });
+  const lifecycle = new ApiLifecycle({ logger, pool, config, exit, closeQueue });
   const workspaces = new WorkspaceRepository();
   const opportunityService = new OpportunityService(
     pool,
@@ -42,6 +54,7 @@ export function createApi({ config, logger, pool, exit = (code) => process.exit(
     pool,
     new BulkJobRepository(),
     new OpportunityRepository(),
+    dispatcher,
     config,
     logger.child({ component: 'bulk-job-service' }),
   );
@@ -66,7 +79,17 @@ function main(): void {
     applicationName: 'bulk-api',
     onIdleError: (err) => logger.warn({ err }, 'idle database client error'),
   });
-  const { app, lifecycle } = createApi({ config, logger, pool });
+  // Producer connection: no offline queue, so a dispatch while Redis is down fails at once (the submit still
+  // answers 202 and the worker's sweep dispatches the job later).
+  const redis = createRedisConnection(config.REDIS_URL, 'producer');
+  const queue = createBulkQueue(redis, config.BULL_PREFIX);
+  queue.on('error', (err) => logger.warn({ err }, 'redis queue error'));
+  const dispatcher = new BulkJobDispatcher(queue, config.DISPATCH_TIMEOUT_MS);
+  const closeQueue = async () => {
+    await queue.close();
+    await redis.quit();
+  };
+  const { app, lifecycle } = createApi({ config, logger, pool, dispatcher, closeQueue });
   const server = app.listen(config.PORT, () => logger.info({ port: config.PORT }, 'api listening'));
   lifecycle.attach(server);
 

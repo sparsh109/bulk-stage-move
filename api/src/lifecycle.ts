@@ -15,6 +15,8 @@ export interface ApiLifecycleDeps {
   config: { SHUTDOWN_TIMEOUT_MS: number };
   /** Called once with the exit code at the end of shutdown (process.exit in production). */
   exit: (code: number) => void;
+  /** Closes the dispatch queue's Redis connection (after the drain: in-flight submits may still dispatch). */
+  closeQueue?: () => Promise<void>;
 }
 
 export interface ShutdownRequest {
@@ -30,7 +32,8 @@ export interface ShutdownRequest {
  *  2. the listener closes (new TCP connections are refused by the OS) and idle keep-alive sockets close;
  *  3. requests already in flight complete normally; we wait until none is left or SHUTDOWN_TIMEOUT_MS;
  *  4. on timeout every connection is destroyed (exit 1);
- *  5. the pool is ended and the exit code requested.
+ *  5. the dispatch queue is closed (only now: a submit still in flight dispatches after its commit);
+ *  6. the pool is ended and the exit code requested.
  */
 export class ApiLifecycle implements ShutdownState {
   private shuttingDown = false;
@@ -73,7 +76,7 @@ export class ApiLifecycle implements ShutdownState {
   }
 
   private async run({ reason, fatal = false }: ShutdownRequest): Promise<void> {
-    const { logger, pool, config, exit } = this.deps;
+    const { logger, pool, config, exit, closeQueue } = this.deps;
     this.shuttingDown = true;
     logger.info({ reason, inFlight: this.inFlight }, 'shutdown_started');
 
@@ -92,6 +95,15 @@ export class ApiLifecycle implements ShutdownState {
       this.server?.closeAllConnections();
     }
 
+    if (closeQueue) {
+      try {
+        await closeQueue();
+        logger.info('queue_closed');
+      } catch (err) {
+        // Not fatal: nothing is lost (jobs live in Postgres), the connection dies with the process anyway.
+        logger.error({ err }, 'queue close failed');
+      }
+    }
     try {
       await pool.end();
       logger.info('pool_closed');
