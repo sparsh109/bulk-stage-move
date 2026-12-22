@@ -26,7 +26,6 @@ export function spawnWorker(env: Record<string, string>): SpawnedWorker {
       LEASE_SECONDS: '2',
       BATCH_STATEMENT_TIMEOUT_MS: '1500',
       BATCH_LOCK_TIMEOUT_MS: '500',
-      POLL_INTERVAL_MS: '50',
       // Fast BullMQ timings so redelivery and re-checks happen within a test (REDIS_URL / BULL_PREFIX come from
       // the test environment: the test Redis DB and prefix).
       BULLMQ_LOCK_MS: '2000',

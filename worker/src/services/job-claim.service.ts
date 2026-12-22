@@ -19,7 +19,10 @@ export interface JobClaimConfig {
   MAX_ATTEMPTS: number;
 }
 
-/** Claiming, attempt cap and fenced hand-back of jobs. The SQL (and its reasoning) is in BulkJobRepository. */
+/**
+ * Claiming (by id: the job a BullMQ message names), attempt cap and fenced hand-back of jobs. The SQL (and its
+ * reasoning) is in BulkJobRepository.
+ */
 export class JobClaimService {
   constructor(
     private readonly pool: Pool,
@@ -27,21 +30,6 @@ export class JobClaimService {
     private readonly config: JobClaimConfig,
     private readonly logger: Logger,
   ) {}
-
-  /** Claims the next claimable job, or null when nothing is claimable. (Polling dispatch; removed later.) */
-  async claim(): Promise<ClaimedJob | null> {
-    let row;
-    try {
-      row = await this.jobs.claim(this.pool, this.config.LEASE_SECONDS);
-    } catch (e) {
-      // uq_one_running_per_ws: another claimer won the race for this workspace. Not an error.
-      if (pgCode(e) === PG.UNIQUE_VIOLATION) return null;
-      throw e;
-    }
-    if (!row) return null;
-    const r = await this.own(row);
-    return r.kind === 'claimed' ? r.job : null;
-  }
 
   /**
    * Claims the job a message names. Postgres alone decides: a message never grants ownership. When the job

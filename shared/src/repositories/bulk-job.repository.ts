@@ -26,7 +26,7 @@ export interface DispatchStateRow {
 export const SNAPSHOT_TRUNCATED = 'snapshot truncated at cap';
 
 /**
- * The claim predicate, shared by every claim and by the sweep so they can never disagree. On `bulk_jobs j`:
+ * The claim predicate, shared by the claim and by the sweep so they can never disagree. On `bulk_jobs j`:
  * queued, or processing with an expired lease (its worker died). NOT EXISTS (liveness fix, see DESIGN.md): a
  * QUEUED job is blocked by ANY processing job of its workspace (live or expired); an expired job only by a live
  * one. Otherwise an older queued job is picked ahead of a stalled one, hits uq_one_running_per_ws on every
@@ -147,33 +147,8 @@ export class BulkJobRepository {
   }
 
   /**
-   * Claim the next job: an expired-lease job first (crash recovery: work already in flight), then queued jobs
-   * least-recently-served workspace first (fair scheduling), oldest first within a workspace.
-   * Throws 23505 (uq_one_running_per_ws) when another claimer won the race for the same workspace.
-   */
-  async claim(db: Queryable, leaseSeconds: number): Promise<ClaimedRow | null> {
-    // picked — the candidate. FOR UPDATE OF j SKIP LOCKED: concurrent claimers never block each other, and a
-    //   job whose row is locked by an in-flight batch transaction is skipped (workspaces rows are not locked).
-    //   ORDER BY: reclaims first; then workspaces never served (NULLS FIRST) or served longest ago; then age.
-    const r = await db.query<ClaimedRow>(
-      `WITH picked AS (
-         SELECT j.id
-         FROM bulk_jobs j
-         JOIN workspaces w ON w.id = j.workspace_id
-         WHERE ${CLAIMABLE}
-         ORDER BY (j.status = 'processing') DESC, w.last_bulk_claim_at ASC NULLS FIRST, j.created_at
-         FOR UPDATE OF j SKIP LOCKED
-         LIMIT 1
-       ),
-       ${CLAIM_PICKED}`,
-      [leaseSeconds, SNAPSHOT_TRUNCATED],
-    );
-    return r.rows[0] ?? null;
-  }
-
-  /**
-   * Claim ONE named job (what a BullMQ message asks for). Same predicate, fencing token, error reset and served
-   * stamp as `claim`; null when it is not claimable right now (dispatchState says why).
+   * Claim ONE named job (what a BullMQ message asks for): the shared predicate, a new fencing token, the error
+   * reset and the served stamp. Null when it is not claimable right now (dispatchState says why).
    * FOR UPDATE SKIP LOCKED: a job whose row is locked by its owner's in-flight batch is not waited for.
    * Throws 23505 (uq_one_running_per_ws) when a concurrent claim of another job of the workspace won the race.
    */

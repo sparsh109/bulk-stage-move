@@ -39,7 +39,6 @@ const schema = z
     DATABASE_URL: z.string().min(1).default('postgres://postgres:postgres@localhost:5432/bulk'),
     WORKER_CONCURRENCY: int(4, 1),
     WORKER_DB_POOL_MAX: optionalInt,
-    POLL_INTERVAL_MS: int(1000, 1),
     BATCH_SIZE: int(500, 1),
     BATCH_PAUSE_MS: int(50, 0),
     LEASE_SECONDS: int(30, 1),

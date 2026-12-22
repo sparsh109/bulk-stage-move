@@ -7,7 +7,6 @@ describe('worker config', () => {
     expect(c).toMatchObject({
       WORKER_CONCURRENCY: 4,
       WORKER_DB_POOL_MAX: 5,
-      POLL_INTERVAL_MS: 1000,
       BATCH_SIZE: 500,
       BATCH_PAUSE_MS: 50,
       LEASE_SECONDS: 30,
@@ -28,6 +27,8 @@ describe('worker config', () => {
       SWEEP_LIMIT: 500,
     });
     expect(c.CRASH_AFTER_BATCHES).toBeUndefined();
+    // Dispatch is BullMQ: no polling setting is left.
+    expect(Object.keys(c).filter((k) => k.startsWith('POLL_'))).toEqual([]);
   });
 
   it('WORKER_DB_POOL_MAX defaults to concurrency + 1', () => {

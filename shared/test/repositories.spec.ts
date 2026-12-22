@@ -39,7 +39,7 @@ it('insertIfAbsent dedupes active requests by hash', async () => {
 it('fence renews the lease only for the current token', async () => {
   const ws = await createWorkspace();
   const id = await insertJob(ws, await insertOpportunities(ws, 3));
-  const claimed = await jobs.claim(testPool(), 30);
+  const claimed = await jobs.claimById(testPool(), id, 30);
   expect(claimed).toMatchObject({ id, attempt_count: 1 });
   expect(await jobs.fence(testPool(), id, 2, 30)).toBe(false);
   expect(await jobs.fence(testPool(), id, 1, 30)).toBe(true);

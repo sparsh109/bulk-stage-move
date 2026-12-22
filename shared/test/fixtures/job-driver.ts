@@ -17,8 +17,10 @@ const jobs = new BulkJobRepository();
 const items = new BulkJobItemRepository();
 const opportunities = new OpportunityRepository();
 
+/** Claims the first claimable job in sweep order (what a worker would get first), like the worker's claim. */
 export async function claimNext(leaseSeconds = 2): Promise<ClaimedJob | null> {
-  const row = await jobs.claim(testPool(), leaseSeconds);
+  const [next] = await jobs.findClaimable(testPool(), 1);
+  const row = next ? await jobs.claimById(testPool(), next.id, leaseSeconds) : null;
   return row
     ? { id: row.id, workspaceId: row.workspace_id, targetStage: row.target_stage, token: row.attempt_count }
     : null;
