@@ -89,15 +89,65 @@ for db in "$(env_value DATABASE_URL)" "$(env_value TEST_DATABASE_URL)"; do
 done
 echo "databases reachable"
 
-# ── 4. Migrate the app database (the test DB is migrated by Jest global setup) ──
+# ── 4. Resolve Redis (BullMQ dispatch) ──────────────────────────────────────
+# Dev uses logical DB 1 and tests DB 2, so a Redis that already holds other data (DB 0) is never touched:
+# the project only ever obliterates its own queue keys, never FLUSHDB.
+set_env() { # $1 = key, $2 = value: replace or append in .env
+  if grep -qE "^$1=" .env 2>/dev/null; then
+    local tmp; tmp=$(mktemp); grep -vE "^$1=" .env > "$tmp"; cat "$tmp" > .env; rm -f "$tmp"
+  fi
+  echo "$1=$2" >> .env
+}
+# PING through ioredis (installed above), so redis-cli is not required.
+redis_answers() {
+  node -e '
+    const { Redis } = require("ioredis");
+    const r = new Redis(process.argv[1], { lazyConnect: true, maxRetriesPerRequest: 0, retryStrategy: () => null, connectTimeout: 1500 });
+    r.connect().then(() => r.ping()).then((p) => { r.disconnect(); process.exit(p === "PONG" ? 0 : 1); }, () => process.exit(1));
+  ' "$1" >/dev/null 2>&1
+}
+
+say "Resolving Redis"
+REDIS_PORT=${REDIS_HOST_PORT:-6379}
+EXISTING_REDIS=$(env_value REDIS_URL || true)
+if [ -n "$EXISTING_REDIS" ] && redis_answers "$EXISTING_REDIS"; then
+  echo "using the Redis from the existing .env REDIS_URL"
+  [ -n "$(env_value TEST_REDIS_URL || true)" ] || set_env TEST_REDIS_URL "${EXISTING_REDIS%/*}/2"
+elif redis_answers "redis://localhost:$REDIS_PORT"; then
+  echo "using the Redis already running on localhost:$REDIS_PORT (logical DB 1 for dev, 2 for tests)"
+  set_env REDIS_URL "redis://localhost:$REDIS_PORT/1"
+  set_env TEST_REDIS_URL "redis://localhost:$REDIS_PORT/2"
+elif [ -n "$DOCKER_OK" ] && ! lsof -nP -iTCP:"$REDIS_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "starting redis via docker compose on host port $REDIS_PORT"
+  REDIS_HOST_PORT=$REDIS_PORT docker compose up -d redis
+  for _ in $(seq 1 30); do
+    if redis_answers "redis://localhost:$REDIS_PORT"; then break; fi
+    sleep 1
+  done
+  set_env REDIS_URL "redis://localhost:$REDIS_PORT/1"
+  set_env TEST_REDIS_URL "redis://localhost:$REDIS_PORT/2"
+else
+  cat >&2 <<'EOF'
+No Redis found. Install one of:
+  - Docker Desktop (or Colima), then re-run (redis starts via docker compose), or
+  - macOS:  brew install redis && brew services start redis
+  - Debian/Ubuntu: sudo apt-get install redis-server
+Or set REDIS_HOST_PORT if your Redis listens on another port.
+EOF
+  exit 1
+fi
+redis_answers "$(env_value REDIS_URL)" || { echo "redis not reachable: $(env_value REDIS_URL)" >&2; exit 1; }
+echo "redis reachable"
+
+# ── 5. Migrate the app database (the test DB is migrated by Jest global setup) ──
 say "Migrating"
 npm run --silent migrate
 
-# ── 5. Seed the small dataset ───────────────────────────────────────────────
+# ── 6. Seed the small dataset ───────────────────────────────────────────────
 say "Seeding (small profile)"
 npm run --silent seed -- --profile=small --reset
 
-# ── 6. Next steps ───────────────────────────────────────────────────────────
+# ── 7. Next steps ───────────────────────────────────────────────────────────
 cat <<'EOF2'
 
 Ready. Next:

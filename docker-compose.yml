@@ -2,10 +2,11 @@
 #   postgres → migrate → seed (small profile, only if empty) → api + worker; `test` runs the full suite against
 #   bulk_test and exits with its status. Re-run tests: `docker compose run --rm test`.
 #   Scale workers: `docker compose up --scale worker=3`.
-#   Host ports: PG_HOST_PORT (default 5432), API_HOST_PORT (default 3000), e.g. when those are taken locally.
-#   Containers always reach the database as postgres:5432.
+#   Host ports: PG_HOST_PORT (default 5432), API_HOST_PORT (default 3000), REDIS_HOST_PORT (default 6379), e.g.
+#   when those are taken locally. Containers always reach the services as postgres:5432 and redis:6379.
 # Images: one per package (api/Dockerfile, worker/Dockerfile, scripts/Dockerfile), built from the repo root.
 x-db: &db { DATABASE_URL: postgres://postgres:postgres@postgres:5432/bulk }
+x-app: &app { DATABASE_URL: postgres://postgres:postgres@postgres:5432/bulk, REDIS_URL: "redis://redis:6379" }
 
 services:
   postgres:
@@ -14,6 +15,14 @@ services:
     ports: ["${PG_HOST_PORT:-5432}:5432"]
     volumes: ["./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 2s, retries: 30 }
+
+  redis:
+    image: redis:7-alpine
+    # AOF: dispatched-but-unprocessed jobs survive a Redis restart. Losing them is still safe (the worker's sweep
+    # re-dispatches whatever Postgres says is claimable), only slower.
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["${REDIS_HOST_PORT:-6379}:6379"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 2s, retries: 30 }
 
   migrate:
     build: { context: ., dockerfile: scripts/Dockerfile }
@@ -30,9 +39,11 @@ services:
 
   api:
     build: { context: ., dockerfile: api/Dockerfile }
-    environment: { <<: *db, PORT: "3000" }
+    environment: { <<: *app, PORT: "3000" }
     ports: ["${API_HOST_PORT:-3000}:3000"]
-    depends_on: { seed: { condition: service_completed_successfully } }
+    depends_on:
+      seed: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
     # Readiness: 503 once a graceful shutdown starts.
     healthcheck: { test: ["CMD-SHELL", "wget -qO- http://localhost:3000/readyz || exit 1"], interval: 5s, retries: 5 }
     # > SHUTDOWN_TIMEOUT_MS (25 s): in-flight requests drain before Docker sends SIGKILL.
@@ -40,12 +51,18 @@ services:
 
   worker:
     build: { context: ., dockerfile: worker/Dockerfile }
-    environment: *db
-    depends_on: { seed: { condition: service_completed_successfully } }
+    environment: *app
+    depends_on:
+      seed: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
     # > SHUTDOWN_TIMEOUT_MS (25 s): the current batch commits and the lease is released before SIGKILL.
     stop_grace_period: 30s
 
   test:
     build: { context: ., dockerfile: Dockerfile.test }
-    environment: { TEST_DATABASE_URL: postgres://postgres:postgres@postgres:5432/bulk_test }
-    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      TEST_DATABASE_URL: postgres://postgres:postgres@postgres:5432/bulk_test
+      TEST_REDIS_URL: redis://redis:6379/2
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
