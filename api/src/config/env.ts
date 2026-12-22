@@ -17,6 +17,17 @@ const int = (def: number, min: number) =>
     .transform(Number)
     .pipe(z.number().int().min(min));
 
+// Redis for BullMQ dispatch. The prefix becomes the first segment of every BullMQ key, so ':' (the separator)
+// is rejected: it could make two prefixes share keys.
+const redisUrl = z
+  .string()
+  .regex(/^rediss?:\/\//, 'must start with redis:// or rediss://')
+  .default('redis://localhost:6379');
+const bullPrefix = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]+$/, 'only letters, digits, - and _')
+  .default('bulk');
+
 const schema = z.object({
   DATABASE_URL: z.string().min(1).default('postgres://postgres:postgres@localhost:5432/bulk'),
   PORT: int(3000, 1),
@@ -24,6 +35,10 @@ const schema = z.object({
   MAX_BULK_SIZE: int(50000, 1),
   SNAPSHOT_COUNT_TIMEOUT_MS: int(15000, 1),
   SHUTDOWN_TIMEOUT_MS: int(25000, 1),
+  REDIS_URL: redisUrl,
+  BULL_PREFIX: bullPrefix,
+  /** Upper bound on the post-commit dispatch; on timeout the API still answers 202 (the sweep catches up). */
+  DISPATCH_TIMEOUT_MS: int(1000, 1),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   LOG_PRETTY: z
     .enum(['true', 'false'])

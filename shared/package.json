@@ -17,6 +17,10 @@
     "./repositories": {
       "types": "./dist/repositories/index.d.ts",
       "default": "./dist/repositories/index.js"
+    },
+    "./messaging": {
+      "types": "./dist/messaging/index.d.ts",
+      "default": "./dist/messaging/index.js"
     }
   },
   "dependencies": {

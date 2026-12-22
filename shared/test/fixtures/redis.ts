@@ -1,12 +1,13 @@
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
+import { BULK_QUEUE } from '../../src/messaging';
 import { TEST_BULL_PREFIX, TEST_REDIS_URL } from './env';
 
 /**
  * Test Redis. Tests use their own logical database (TEST_REDIS_URL, default DB 2) AND their own key prefix, and
  * only ever obliterate their own queue: a developer's Redis may hold other data, so FLUSHDB is never used.
  */
-export const TEST_QUEUE_NAME = 'bulk-jobs';
+export { BULK_QUEUE as TEST_QUEUE_NAME } from '../../src/messaging';
 
 let connection: Redis | undefined;
 let queue: Queue | undefined;
@@ -20,7 +21,7 @@ export function newTestRedis(): Redis {
 export function testQueue(): Queue {
   if (!queue) {
     connection = newTestRedis();
-    queue = new Queue(TEST_QUEUE_NAME, { connection, prefix: TEST_BULL_PREFIX });
+    queue = new Queue(BULK_QUEUE, { connection, prefix: TEST_BULL_PREFIX });
   }
   return queue;
 }

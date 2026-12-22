@@ -23,6 +23,17 @@ const optionalInt = z
   .optional()
   .or(z.literal('').transform(() => undefined));
 
+// Redis for BullMQ dispatch. The prefix becomes the first segment of every BullMQ key, so ':' (the separator)
+// is rejected: it could make two prefixes share keys.
+const redisUrl = z
+  .string()
+  .regex(/^rediss?:\/\//, 'must start with redis:// or rediss://')
+  .default('redis://localhost:6379');
+const bullPrefix = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]+$/, 'only letters, digits, - and _')
+  .default('bulk');
+
 const schema = z
   .object({
     DATABASE_URL: z.string().min(1).default('postgres://postgres:postgres@localhost:5432/bulk'),
@@ -37,6 +48,23 @@ const schema = z
     BATCH_STATEMENT_TIMEOUT_MS: int(10000, 1),
     BATCH_MAX_TRANSIENT_RETRIES: int(10, 0),
     SHUTDOWN_TIMEOUT_MS: int(25000, 1),
+    REDIS_URL: redisUrl,
+    BULL_PREFIX: bullPrefix,
+    /** Upper bound on one sweep dispatch (Redis slow or down: that job is retried next round). */
+    DISPATCH_TIMEOUT_MS: int(1000, 1),
+    /** BullMQ lock on an active message; renewed every half period while the processor runs. */
+    BULLMQ_LOCK_MS: int(30000, 1),
+    /** How often BullMQ looks for messages whose lock expired (a dead worker) and redelivers them. */
+    BULLMQ_STALLED_INTERVAL_MS: int(15000, 1),
+    /** High on purpose: the real retry cap is the DB attempt_count (MAX_ATTEMPTS). */
+    BULLMQ_MAX_STALLED: int(10, 0),
+    /** Re-check delay for a job blocked by another running job of its workspace. */
+    BLOCKED_RETRY_DELAY_MS: int(5000, 1),
+    /** Re-check delay for a redelivered job whose previous owner's DB lease is still live. */
+    LEASE_RECHECK_DELAY_MS: int(5000, 1),
+    /** Leader sweep period: re-dispatches what Postgres says is claimable (lost dispatches, Redis data loss). */
+    SWEEP_INTERVAL_MS: int(30000, 1),
+    SWEEP_LIMIT: int(500, 1),
     /** Opportunities read per snapshot chunk (one transaction each). */
     SNAPSHOT_CHUNK_SIZE: int(2000, 1),
     /** The snapshot never grows past this, even if rows moved into the filter after submit. */

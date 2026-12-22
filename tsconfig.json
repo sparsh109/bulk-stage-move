@@ -12,6 +12,7 @@
     "paths": {
       "@bulk/shared": ["shared/src/index.ts"],
       "@bulk/shared/repositories": ["shared/src/repositories/index.ts"],
+      "@bulk/shared/messaging": ["shared/src/messaging/index.ts"],
       "@bulk/shared/fixtures": ["shared/test/fixtures/index.ts"]
     }
   },

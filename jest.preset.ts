@@ -15,6 +15,7 @@ export function packageConfig(name: string): Config {
     moduleNameMapper: {
       '^@bulk/shared$': path.join(ROOT, 'shared/src/index.ts'),
       '^@bulk/shared/repositories$': path.join(ROOT, 'shared/src/repositories/index.ts'),
+      '^@bulk/shared/messaging$': path.join(ROOT, 'shared/src/messaging/index.ts'),
       '^@bulk/shared/fixtures$': path.join(ROOT, 'shared/test/fixtures/index.ts'),
     },
     // Points DATABASE_URL at the test database before any module reads config.
