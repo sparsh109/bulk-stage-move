@@ -30,6 +30,8 @@ export class BulkQueueConsumer {
     private readonly config: ConsumerConfig,
     private readonly logger: Logger,
     private readonly companions: Companion[] = [],
+    /** Last step of shutdown, after the worker and companions stopped (e.g. close the sweep's queue). */
+    private readonly onClosed: () => Promise<void> = async () => undefined,
   ) {}
 
   async run(signal: AbortSignal): Promise<void> {
@@ -65,6 +67,7 @@ export class BulkQueueConsumer {
     await worker.close();
     await Promise.all(companions);
     await connection.quit().catch(() => connection.disconnect());
+    await this.onClosed().catch((err) => this.logger.warn({ err }, 'closing queue resources failed'));
     this.logger.info('drained');
   }
 }

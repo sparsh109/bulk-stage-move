@@ -191,6 +191,24 @@ export class BulkJobRepository {
     return r.rows[0] ?? null;
   }
 
+  /**
+   * What the sweep re-dispatches: claimable jobs (same predicate as every claim), without locking anything.
+   * Order: expired-lease reclaims (work already in flight) first, then the least-recently-served workspace, then
+   * age, so even with a FIFO queue the jobs a sweep dispatches keep the fair order.
+   */
+  async findClaimable(db: Queryable, limit: number): Promise<Array<{ id: string; workspace_id: string }>> {
+    const r = await db.query<{ id: string; workspace_id: string }>(
+      `SELECT j.id, j.workspace_id
+       FROM bulk_jobs j
+       JOIN workspaces w ON w.id = j.workspace_id
+       WHERE ${CLAIMABLE}
+       ORDER BY (j.status = 'processing') DESC, w.last_bulk_claim_at ASC NULLS FIRST, j.created_at
+       LIMIT $1`,
+      [limit],
+    );
+    return r.rows;
+  }
+
   /** Why a job could not be claimed: its status, whether a lease is live, and the job blocking it. */
   async dispatchState(db: Queryable, id: string): Promise<DispatchStateRow | null> {
     const r = await db.query<DispatchStateRow>(

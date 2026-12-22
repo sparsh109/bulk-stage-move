@@ -1,5 +1,7 @@
 import { createLogger, Logger } from '@bulk/shared';
+import { BulkJobDispatcher, createBulkQueue, createRedisConnection } from '@bulk/shared/messaging';
 import {
+  AdvisoryLockRepository,
   BulkJobItemRepository,
   BulkJobRepository,
   createPool,
@@ -12,6 +14,7 @@ import { BulkQueueConsumer } from './jobs/bulk-queue.consumer';
 import { WorkerLifecycle } from './lifecycle';
 import { BatchHooks, BulkMoveService } from './services/bulk-move.service';
 import { SnapshotHooks, SnapshotService } from './services/snapshot.service';
+import { SweepDispatcher, SweepService } from './services/sweep.service';
 import { StepLoop } from './services/step-loop';
 import { JobClaimService } from './services/job-claim.service';
 import { createCrashHook } from './utils/crash-hook';
@@ -45,6 +48,26 @@ export function createWorker({ config, logger, pool, hooks = {} }: WorkerDeps) {
   return { claims, snapshot, moves, processor };
 }
 
+/** The leader sweep. Its advisory lock lives on its own connection, outside the slots' pool. */
+export function createSweep({
+  config,
+  logger,
+  dispatcher,
+}: {
+  config: WorkerConfig;
+  logger: Logger;
+  dispatcher: SweepDispatcher;
+}): SweepService {
+  return new SweepService(
+    () => AdvisoryLockRepository.connect(config.DATABASE_URL, 'bulk-worker-sweep'),
+    new AdvisoryLockRepository(),
+    new BulkJobRepository(),
+    dispatcher,
+    config,
+    logger.child({ component: 'sweep' }),
+  );
+}
+
 function main(): void {
   let config: WorkerConfig;
   const bootLogger = createLogger({ service: 'worker' });
@@ -68,7 +91,19 @@ function main(): void {
     },
   };
   const { processor } = createWorker({ config, logger, pool, hooks });
-  const consumer = new BulkQueueConsumer(processor, config, logger);
+  // The sweep dispatches like the API does: a producer connection without an offline queue.
+  const producer = createRedisConnection(config.REDIS_URL, 'producer');
+  const queue = createBulkQueue(producer, config.BULL_PREFIX);
+  queue.on('error', (err) => logger.warn({ err }, 'redis queue error'));
+  const sweep = createSweep({
+    config,
+    logger,
+    dispatcher: new BulkJobDispatcher(queue, config.DISPATCH_TIMEOUT_MS),
+  });
+  const consumer = new BulkQueueConsumer(processor, config, logger, [sweep], async () => {
+    await queue.close();
+    await producer.quit();
+  });
   const lifecycle = new WorkerLifecycle({
     runner: consumer,
     pool,

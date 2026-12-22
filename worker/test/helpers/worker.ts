@@ -1,10 +1,12 @@
 import { ClaimedJob, createLogger, Logger } from '@bulk/shared';
-import { testPool } from '@bulk/shared/fixtures';
+import { testPool, testQueue } from '@bulk/shared/fixtures';
+import { BulkJobDispatcher } from '@bulk/shared/messaging';
 import pino from 'pino';
 import { BatchHooks } from '../../src/services/bulk-move.service';
 import { SnapshotHooks } from '../../src/services/snapshot.service';
-import { createWorker } from '../../src/bootstrap';
+import { createSweep, createWorker } from '../../src/bootstrap';
 import { BulkQueueConsumer } from '../../src/jobs/bulk-queue.consumer';
+import type { SweepDispatcher } from '../../src/services/sweep.service';
 import { loadWorkerConfig, WorkerConfig } from '../../src/config/env';
 
 /** Worker config for tests: small, fast, deterministic. */
@@ -82,14 +84,39 @@ export interface RunningConsumer {
   stop(): Promise<void>;
 }
 
+/**
+ * The real sweep (same wiring as production: its own advisory-lock connection) dispatching to the test queue,
+ * or to the given dispatcher.
+ */
+export function newSweep(
+  cfg: WorkerConfig = workerCfg(),
+  opts: { logger?: Logger; dispatcher?: SweepDispatcher } = {},
+) {
+  const dispatcher = opts.dispatcher ?? new BulkJobDispatcher(testQueue(), cfg.DISPATCH_TIMEOUT_MS);
+  return createSweep({ config: cfg, logger: opts.logger ?? silentLogger(), dispatcher });
+}
+
+/** A dispatcher that only records the order of the jobs it is asked to dispatch. */
+export function recordingDispatcher(): SweepDispatcher & { ids: string[] } {
+  const ids: string[] = [];
+  return {
+    ids,
+    dispatch: async (id: string) => {
+      ids.push(id);
+      return 'created' as const;
+    },
+  };
+}
+
 /** The real BullMQ consumer (same wiring as production) in this process, on the test pool and test queue. */
 export function startConsumer(
   cfg: WorkerConfig = workerCfg(),
-  opts: { logger?: Logger; hooks?: { batch?: BatchHooks; snapshot?: SnapshotHooks } } = {},
+  opts: { logger?: Logger; hooks?: { batch?: BatchHooks; snapshot?: SnapshotHooks }; sweep?: boolean } = {},
 ): RunningConsumer {
   const logger = opts.logger ?? silentLogger();
   const { processor } = createWorker({ config: cfg, logger, pool: testPool(), hooks: opts.hooks });
-  const consumer = new BulkQueueConsumer(processor, cfg, logger);
+  const companions = opts.sweep ? [newSweep(cfg, { logger })] : [];
+  const consumer = new BulkQueueConsumer(processor, cfg, logger, companions);
   const controller = new AbortController();
   const running = consumer.run(controller.signal);
   return {
