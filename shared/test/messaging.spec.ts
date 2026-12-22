@@ -76,6 +76,18 @@ describe('BulkJobDispatcher', () => {
   });
 });
 
+describe('createRedisConnection', () => {
+  it('retries forever, at most 2 s apart, so dispatch recovers soon after a long Redis outage', () => {
+    for (const role of ['producer', 'worker'] as const) {
+      const c = createRedisConnection('redis://localhost:1/0', role);
+      c.disconnect();
+      const retry = c.options.retryStrategy!;
+      expect(retry(1)).toBeGreaterThan(0);
+      expect(retry(1000)).toBe(2000); // never gives up (a number, not null) and never waits longer
+    }
+  });
+});
+
 describe('parseBulkMovePayload', () => {
   it('accepts a v1 payload', () => {
     expect(parseBulkMovePayload({ v: 1, bulkJobId: JOB, workspaceId: WS })).toEqual({

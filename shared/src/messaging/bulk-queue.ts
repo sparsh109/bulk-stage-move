@@ -47,9 +47,16 @@ export function parseBulkMovePayload(data: unknown): BulkMovePayload {
  */
 export function createRedisConnection(url: string, role: 'producer' | 'worker'): Redis {
   return role === 'worker'
-    ? new Redis(url, { maxRetriesPerRequest: null })
-    : new Redis(url, { maxRetriesPerRequest: 1, enableOfflineQueue: false });
+    ? new Redis(url, { maxRetriesPerRequest: null, retryStrategy: reconnectDelay })
+    : new Redis(url, { maxRetriesPerRequest: 1, enableOfflineQueue: false, retryStrategy: reconnectDelay });
 }
+
+/**
+ * Reconnect forever, at most 2 s apart. The default back-off keeps growing during an outage (5 s and more), so
+ * after a long Redis outage dispatches kept failing for seconds after Redis was back (jobs then waited for the
+ * sweep). Capped, the API and workers are usable again within 2 s of Redis returning.
+ */
+export const reconnectDelay = (attempt: number): number => Math.min(100 * attempt, 2000);
 
 export function createBulkQueue(connection: Redis, prefix: string): Queue {
   return new Queue(BULK_QUEUE, { connection, prefix });

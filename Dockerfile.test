@@ -1,6 +1,8 @@
 # The whole test suite (all workspaces) against the compose Postgres:  docker compose run --rm test
 # Dev dependencies and sources: tests run through ts-jest and spawn the real worker with tsx.
 FROM node:20-alpine
+# redis-server: the Redis-restart tests start their own throwaway server (never the compose Redis).
+RUN apk add --no-cache redis
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY shared/package.json shared/
