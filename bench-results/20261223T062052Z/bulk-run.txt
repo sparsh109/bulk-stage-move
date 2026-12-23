@@ -1,0 +1,55 @@
+
+> bulk-stage-move@1.0.0 bench:bulk
+> tsx scripts/bench/bulk-run.ts --api=http://localhost:3100 --out=bench-results/20261223T062052Z --worker-log=bench-results/20261223T062052Z/worker.log
+
+request: {"filter":{"stage":"qualified","status":"open"},"targetStage":"proposal_sent"}
+submitted job e1d03c05-0378-40f1-9e06-3e9cb64eec74: total=50000 replayed=false submit=102.5ms
+[0.1s] processing running   snapshotting snap=0      0/50000 moved=0 skipped=0 ips=0
+[0.6s] processing running   snapshotting snap=12000      0/50000 moved=0 skipped=0 ips=0
+[1.1s] processing running   snapshotting snap=22000      0/50000 moved=0 skipped=0 ips=0
+[1.6s] processing running   snapshotting snap=32000      0/50000 moved=0 skipped=0 ips=0
+[2.1s] processing running   snapshotting snap=44000      0/50000 moved=0 skipped=0 ips=0
+[2.6s] processing running   moving       snap=50000   1000/50000 moved=1000 skipped=0 ips=394.5
+[3.1s] processing running   moving       snap=50000   3500/50000 moved=3500 skipped=0 ips=1150.9
+[3.7s] processing running   moving       snap=50000   6000/50000 moved=6000 skipped=0 ips=1691.1
+[4.2s] processing running   moving       snap=50000   8500/50000 moved=8500 skipped=0 ips=2096.7
+[4.7s] processing running   moving       snap=50000  11000/50000 moved=11000 skipped=0 ips=2412.3
+[5.2s] processing running   moving       snap=50000  13500/50000 moved=13500 skipped=0 ips=2665.4
+[5.7s] processing running   moving       snap=50000  16000/50000 moved=16000 skipped=0 ips=2873
+[6.2s] processing running   moving       snap=50000  18500/50000 moved=18500 skipped=0 ips=3045.3
+[6.7s] processing running   moving       snap=50000  21000/50000 moved=21000 skipped=0 ips=3192
+[7.2s] processing running   moving       snap=50000  23500/50000 moved=23500 skipped=0 ips=3317.3
+[7.7s] processing running   moving       snap=50000  26000/50000 moved=26000 skipped=0 ips=3426
+[8.2s] processing running   moving       snap=50000  28500/50000 moved=28500 skipped=0 ips=3521.1
+[8.7s] processing running   moving       snap=50000  30500/50000 moved=30500 skipped=0 ips=3547.3
+[9.2s] processing running   moving       snap=50000  33000/50000 moved=33000 skipped=0 ips=3625.2
+[9.7s] processing running   moving       snap=50000  35500/50000 moved=35500 skipped=0 ips=3692.9
+[10.2s] processing running   moving       snap=50000  37500/50000 moved=37500 skipped=0 ips=3706.6
+[10.7s] processing running   moving       snap=50000  40000/50000 moved=40000 skipped=0 ips=3765.8
+[11.2s] processing running   moving       snap=50000  42500/50000 moved=42500 skipped=0 ips=3819.5
+[11.7s] processing running   moving       snap=50000  44500/50000 moved=44500 skipped=0 ips=3825.7
+[12.2s] processing running   moving       snap=50000  46500/50000 moved=46500 skipped=0 ips=3831.3
+[12.7s] processing running   moving       snap=50000  49000/50000 moved=49000 skipped=0 ips=3875.7
+[13.3s] completed  completed -            snap=50000  50000/50000 moved=50000 skipped=0 ips=3883.2
+
+RESULT {
+  "jobId": "e1d03c05-0378-40f1-9e06-3e9cb64eec74",
+  "status": "completed",
+  "totalCount": 50000,
+  "movedCount": 50000,
+  "skippedCount": 0,
+  "submitMs": 102,
+  "queueWaitMs": 57,
+  "timeToFirstProgressMs": 2640,
+  "snapshotDoneObservedMs": 2640,
+  "wallClockMs": 13255,
+  "processingSeconds": 12.876,
+  "throughputItemsPerSec": 3883.2,
+  "attemptCount": 1,
+  "createdAt": "2026-12-23T06:21:08.340Z",
+  "pickup": {
+    "claimedMs": 59,
+    "firstStepMs": 87,
+    "firstMoveBatchMs": 2418
+  }
+}

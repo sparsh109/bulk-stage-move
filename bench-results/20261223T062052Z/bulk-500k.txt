@@ -1,0 +1,285 @@
+
+> bulk-stage-move@1.0.0 bench:bulk
+> tsx scripts/bench/bulk-run.ts --api=http://localhost:3100 --filter={"createdFrom":"2000-01-01T00:00:00Z"} --target=on_hold --name=bulk-500k --out=bench-results/20261223T062052Z --worker-log=bench-results/20261223T062052Z/worker-500k.log
+
+request: {"filter":{"createdFrom":"2000-01-01T00:00:00Z"},"targetStage":"on_hold"}
+submitted job f3397242-cd68-4227-9456-868b2ce83c50: total=485000 replayed=false submit=156.9ms
+[0.2s] queued     queued    -            snap=0      0/485000 moved=0 skipped=0 ips=-
+[0.7s] processing running   snapshotting snap=12000      0/485000 moved=0 skipped=0 ips=0
+[1.2s] processing running   snapshotting snap=24000      0/485000 moved=0 skipped=0 ips=0
+[1.7s] processing running   snapshotting snap=34000      0/485000 moved=0 skipped=0 ips=0
+[2.2s] processing running   snapshotting snap=44000      0/485000 moved=0 skipped=0 ips=0
+[2.7s] processing running   snapshotting snap=56000      0/485000 moved=0 skipped=0 ips=0
+[3.2s] processing running   snapshotting snap=66000      0/485000 moved=0 skipped=0 ips=0
+[3.7s] processing running   snapshotting snap=76000      0/485000 moved=0 skipped=0 ips=0
+[4.2s] processing running   snapshotting snap=88000      0/485000 moved=0 skipped=0 ips=0
+[4.7s] processing running   snapshotting snap=98000      0/485000 moved=0 skipped=0 ips=0
+[5.2s] processing running   snapshotting snap=110000      0/485000 moved=0 skipped=0 ips=0
+[5.7s] processing running   snapshotting snap=120000      0/485000 moved=0 skipped=0 ips=0
+[6.2s] processing running   snapshotting snap=130000      0/485000 moved=0 skipped=0 ips=0
+[6.8s] processing running   snapshotting snap=142000      0/485000 moved=0 skipped=0 ips=0
+[7.3s] processing running   snapshotting snap=152000      0/485000 moved=0 skipped=0 ips=0
+[7.8s] processing running   snapshotting snap=164000      0/485000 moved=0 skipped=0 ips=0
+[8.3s] processing running   snapshotting snap=174000      0/485000 moved=0 skipped=0 ips=0
+[8.8s] processing running   snapshotting snap=184000      0/485000 moved=0 skipped=0 ips=0
+[9.3s] processing running   snapshotting snap=194000      0/485000 moved=0 skipped=0 ips=0
+[9.8s] processing running   snapshotting snap=206000      0/485000 moved=0 skipped=0 ips=0
+[10.3s] processing running   snapshotting snap=216000      0/485000 moved=0 skipped=0 ips=0
+[10.8s] processing running   snapshotting snap=226000      0/485000 moved=0 skipped=0 ips=0
+[11.3s] processing running   snapshotting snap=236000      0/485000 moved=0 skipped=0 ips=0
+[11.8s] processing running   snapshotting snap=246000      0/485000 moved=0 skipped=0 ips=0
+[12.3s] processing running   snapshotting snap=256000      0/485000 moved=0 skipped=0 ips=0
+[12.8s] processing running   snapshotting snap=268000      0/485000 moved=0 skipped=0 ips=0
+[13.3s] processing running   snapshotting snap=278000      0/485000 moved=0 skipped=0 ips=0
+[13.8s] processing running   snapshotting snap=288000      0/485000 moved=0 skipped=0 ips=0
+[14.3s] processing running   snapshotting snap=298000      0/485000 moved=0 skipped=0 ips=0
+[14.8s] processing running   snapshotting snap=310000      0/485000 moved=0 skipped=0 ips=0
+[15.3s] processing running   snapshotting snap=320000      0/485000 moved=0 skipped=0 ips=0
+[15.8s] processing running   snapshotting snap=330000      0/485000 moved=0 skipped=0 ips=0
+[16.4s] processing running   snapshotting snap=340000      0/485000 moved=0 skipped=0 ips=0
+[16.9s] processing running   snapshotting snap=350000      0/485000 moved=0 skipped=0 ips=0
+[17.4s] processing running   snapshotting snap=362000      0/485000 moved=0 skipped=0 ips=0
+[17.9s] processing running   snapshotting snap=372000      0/485000 moved=0 skipped=0 ips=0
+[18.4s] processing running   snapshotting snap=382000      0/485000 moved=0 skipped=0 ips=0
+[18.9s] processing running   snapshotting snap=392000      0/485000 moved=0 skipped=0 ips=0
+[19.4s] processing running   snapshotting snap=404000      0/485000 moved=0 skipped=0 ips=0
+[19.9s] processing running   snapshotting snap=414000      0/485000 moved=0 skipped=0 ips=0
+[20.4s] processing running   snapshotting snap=424000      0/485000 moved=0 skipped=0 ips=0
+[20.9s] processing running   snapshotting snap=436000      0/485000 moved=0 skipped=0 ips=0
+[21.4s] processing running   snapshotting snap=446000      0/485000 moved=0 skipped=0 ips=0
+[21.9s] processing running   snapshotting snap=456000      0/485000 moved=0 skipped=0 ips=0
+[22.4s] processing running   snapshotting snap=466000      0/485000 moved=0 skipped=0 ips=0
+[22.9s] processing running   snapshotting snap=476000      0/485000 moved=0 skipped=0 ips=0
+[23.4s] processing running   moving       snap=485000      0/485000 moved=0 skipped=0 ips=0
+[23.9s] processing running   moving       snap=485000   1000/485000 moved=1000 skipped=0 ips=42.1
+[24.4s] processing running   moving       snap=485000   2500/485000 moved=2500 skipped=0 ips=103
+[24.9s] processing running   moving       snap=485000   4500/485000 moved=4500 skipped=0 ips=181.6
+[25.4s] processing running   moving       snap=485000   6500/485000 moved=6500 skipped=0 ips=257.1
+[25.9s] processing running   moving       snap=485000   8000/485000 moved=8000 skipped=0 ips=310.3
+[26.5s] processing running   moving       snap=485000  10000/485000 moved=10000 skipped=0 ips=380.4
+[27.0s] processing running   moving       snap=485000  12000/485000 moved=12000 skipped=0 ips=447.8
+[27.5s] processing running   moving       snap=485000  13500/485000 moved=13500 skipped=0 ips=494.5
+[28.0s] processing running   moving       snap=485000  15500/485000 moved=15500 skipped=0 ips=557.4
+[28.5s] processing running   moving       snap=485000  17500/485000 moved=17500 skipped=0 ips=618.1
+[29.0s] processing running   moving       snap=485000  19000/485000 moved=19000 skipped=0 ips=659.4
+[29.5s] processing running   moving       snap=485000  21000/485000 moved=21000 skipped=0 ips=716.3
+[30.0s] processing running   moving       snap=485000  22500/485000 moved=22500 skipped=0 ips=754.5
+[30.5s] processing running   moving       snap=485000  24500/485000 moved=24500 skipped=0 ips=807.9
+[31.0s] processing running   moving       snap=485000  26500/485000 moved=26500 skipped=0 ips=859.5
+[31.5s] processing running   moving       snap=485000  28000/485000 moved=28000 skipped=0 ips=893.5
+[32.0s] processing running   moving       snap=485000  30000/485000 moved=30000 skipped=0 ips=942.2
+[32.5s] processing running   moving       snap=485000  30500/485000 moved=30500 skipped=0 ips=942.9
+[33.0s] processing running   moving       snap=485000  32500/485000 moved=32500 skipped=0 ips=989.3
+[33.5s] processing running   moving       snap=485000  34500/485000 moved=34500 skipped=0 ips=1034.3
+[34.0s] processing running   moving       snap=485000  36000/485000 moved=36000 skipped=0 ips=1063.3
+[34.5s] processing running   moving       snap=485000  38000/485000 moved=38000 skipped=0 ips=1105.8
+[35.0s] processing running   moving       snap=485000  40000/485000 moved=40000 skipped=0 ips=1147.2
+[35.5s] processing running   moving       snap=485000  42000/485000 moved=42000 skipped=0 ips=1187.4
+[36.0s] processing running   moving       snap=485000  43500/485000 moved=43500 skipped=0 ips=1212.5
+[36.5s] processing running   moving       snap=485000  45500/485000 moved=45500 skipped=0 ips=1250.8
+[37.0s] processing running   moving       snap=485000  47500/485000 moved=47500 skipped=0 ips=1287.9
+[37.5s] processing running   moving       snap=485000  49000/485000 moved=49000 skipped=0 ips=1310.7
+[38.1s] processing running   moving       snap=485000  51000/485000 moved=51000 skipped=0 ips=1346
+[38.6s] processing running   moving       snap=485000  53000/485000 moved=53000 skipped=0 ips=1380.5
+[39.1s] processing running   moving       snap=485000  55000/485000 moved=55000 skipped=0 ips=1414
+[39.6s] processing running   moving       snap=485000  57000/485000 moved=57000 skipped=0 ips=1446.6
+[40.1s] processing running   moving       snap=485000  59000/485000 moved=59000 skipped=0 ips=1478.4
+[40.6s] processing running   moving       snap=485000  60500/485000 moved=60500 skipped=0 ips=1497
+[41.1s] processing running   moving       snap=485000  62500/485000 moved=62500 skipped=0 ips=1527.5
+[41.6s] processing running   moving       snap=485000  64500/485000 moved=64500 skipped=0 ips=1557.2
+[42.1s] processing running   moving       snap=485000  66500/485000 moved=66500 skipped=0 ips=1586.2
+[42.6s] processing running   moving       snap=485000  68000/485000 moved=68000 skipped=0 ips=1602.7
+[43.1s] processing running   moving       snap=485000  70000/485000 moved=70000 skipped=0 ips=1630.4
+[43.6s] processing running   moving       snap=485000  72000/485000 moved=72000 skipped=0 ips=1657.6
+[44.1s] processing running   moving       snap=485000  74000/485000 moved=74000 skipped=0 ips=1684.1
+[44.6s] processing running   moving       snap=485000  76000/485000 moved=76000 skipped=0 ips=1710
+[45.1s] processing running   moving       snap=485000  77500/485000 moved=77500 skipped=0 ips=1724.1
+[45.6s] processing running   moving       snap=485000  79500/485000 moved=79500 skipped=0 ips=1749
+[46.1s] processing running   moving       snap=485000  81500/485000 moved=81500 skipped=0 ips=1773.4
+[46.6s] processing running   moving       snap=485000  83500/485000 moved=83500 skipped=0 ips=1797.1
+[47.1s] processing running   moving       snap=485000  85500/485000 moved=85500 skipped=0 ips=1820.3
+[47.6s] processing running   moving       snap=485000  87500/485000 moved=87500 skipped=0 ips=1843.1
+[48.1s] processing running   moving       snap=485000  89500/485000 moved=89500 skipped=0 ips=1865.3
+[48.6s] processing running   moving       snap=485000  91500/485000 moved=91500 skipped=0 ips=1887.2
+[49.2s] processing running   moving       snap=485000  94000/485000 moved=94000 skipped=0 ips=1918.7
+[49.7s] processing running   moving       snap=485000  96500/485000 moved=96500 skipped=0 ips=1949.7
+[50.2s] processing running   moving       snap=485000  99000/485000 moved=99000 skipped=0 ips=1980
+[50.7s] processing running   moving       snap=485000 101000/485000 moved=101000 skipped=0 ips=1999.7
+[51.2s] processing running   moving       snap=485000 103500/485000 moved=103500 skipped=0 ips=2029
+[51.7s] processing running   moving       snap=485000 106000/485000 moved=106000 skipped=0 ips=2057.6
+[52.2s] processing running   moving       snap=485000 108500/485000 moved=108500 skipped=0 ips=2085.6
+[52.7s] processing running   moving       snap=485000 111000/485000 moved=111000 skipped=0 ips=2113.1
+[53.2s] processing running   moving       snap=485000 113000/485000 moved=113000 skipped=0 ips=2130.8
+[53.7s] processing running   moving       snap=485000 115500/485000 moved=115500 skipped=0 ips=2157.3
+[54.2s] processing running   moving       snap=485000 118000/485000 moved=118000 skipped=0 ips=2183.4
+[54.7s] processing running   moving       snap=485000 120500/485000 moved=120500 skipped=0 ips=2209
+[55.2s] processing running   moving       snap=485000 122500/485000 moved=122500 skipped=0 ips=2225.1
+[55.7s] processing running   moving       snap=485000 124500/485000 moved=124500 skipped=0 ips=2240.9
+[56.2s] processing running   moving       snap=485000 127500/485000 moved=127500 skipped=0 ips=2274.1
+[56.7s] processing running   moving       snap=485000 130000/485000 moved=130000 skipped=0 ips=2298.1
+[57.2s] processing running   moving       snap=485000 132500/485000 moved=132500 skipped=0 ips=2321.6
+[57.7s] processing running   moving       snap=485000 135500/485000 moved=135500 skipped=0 ips=2353.4
+[58.2s] processing running   moving       snap=485000 138000/485000 moved=138000 skipped=0 ips=2376
+[58.7s] processing running   moving       snap=485000 140500/485000 moved=140500 skipped=0 ips=2398.2
+[59.3s] processing running   moving       snap=485000 143500/485000 moved=143500 skipped=0 ips=2428.4
+[59.8s] processing running   moving       snap=485000 146000/485000 moved=146000 skipped=0 ips=2449.8
+[60.3s] processing running   moving       snap=485000 148500/485000 moved=148500 skipped=0 ips=2470.8
+[60.8s] processing running   moving       snap=485000 151500/485000 moved=151500 skipped=0 ips=2499.8
+[61.3s] processing running   moving       snap=485000 154000/485000 moved=154000 skipped=0 ips=2520
+[61.8s] processing running   moving       snap=485000 156500/485000 moved=156500 skipped=0 ips=2539.9
+[62.3s] processing running   moving       snap=485000 159000/485000 moved=159000 skipped=0 ips=2559.5
+[62.8s] processing running   moving       snap=485000 161500/485000 moved=161500 skipped=0 ips=2578.8
+[63.3s] processing running   moving       snap=485000 164500/485000 moved=164500 skipped=0 ips=2605.8
+[63.8s] processing running   moving       snap=485000 167500/485000 moved=167500 skipped=0 ips=2632.4
+[64.3s] processing running   moving       snap=485000 170000/485000 moved=170000 skipped=0 ips=2650.7
+[64.8s] processing running   moving       snap=485000 172500/485000 moved=172500 skipped=0 ips=2668.8
+[65.3s] processing running   moving       snap=485000 175000/485000 moved=175000 skipped=0 ips=2686.5
+[65.8s] processing running   moving       snap=485000 178000/485000 moved=178000 skipped=0 ips=2711.6
+[66.3s] processing running   moving       snap=485000 180500/485000 moved=180500 skipped=0 ips=2728.7
+[66.8s] processing running   moving       snap=485000 183000/485000 moved=183000 skipped=0 ips=2745.6
+[67.3s] processing running   moving       snap=485000 185500/485000 moved=185500 skipped=0 ips=2762.1
+[67.8s] processing running   moving       snap=485000 188000/485000 moved=188000 skipped=0 ips=2778.4
+[68.3s] processing running   moving       snap=485000 190500/485000 moved=190500 skipped=0 ips=2794.5
+[68.8s] processing running   moving       snap=485000 193000/485000 moved=193000 skipped=0 ips=2810.3
+[69.3s] processing running   moving       snap=485000 196000/485000 moved=196000 skipped=0 ips=2833.1
+[69.8s] processing running   moving       snap=485000 199000/485000 moved=199000 skipped=0 ips=2855.6
+[70.4s] processing running   moving       snap=485000 201500/485000 moved=201500 skipped=0 ips=2870.6
+[70.9s] processing running   moving       snap=485000 203500/485000 moved=203500 skipped=0 ips=2878.4
+[71.4s] processing running   moving       snap=485000 206000/485000 moved=206000 skipped=0 ips=2893.2
+[71.9s] processing running   moving       snap=485000 208500/485000 moved=208500 skipped=0 ips=2907.7
+[72.4s] processing running   moving       snap=485000 211000/485000 moved=211000 skipped=0 ips=2922
+[72.9s] processing running   moving       snap=485000 213000/485000 moved=213000 skipped=0 ips=2929.2
+[73.4s] processing running   moving       snap=485000 216000/485000 moved=216000 skipped=0 ips=2950.1
+[73.9s] processing running   moving       snap=485000 218000/485000 moved=218000 skipped=0 ips=2957
+[74.4s] processing running   moving       snap=485000 220500/485000 moved=220500 skipped=0 ips=2970.5
+[74.9s] processing running   moving       snap=485000 223000/485000 moved=223000 skipped=0 ips=2983.9
+[75.4s] processing running   moving       snap=485000 225500/485000 moved=225500 skipped=0 ips=2997
+[75.9s] processing running   moving       snap=485000 228000/485000 moved=228000 skipped=0 ips=3010.1
+[76.4s] processing running   moving       snap=485000 230500/485000 moved=230500 skipped=0 ips=3022.9
+[76.9s] processing running   moving       snap=485000 232500/485000 moved=232500 skipped=0 ips=3029
+[77.5s] processing running   moving       snap=485000 235000/485000 moved=235000 skipped=0 ips=3040.7
+[78.0s] processing running   moving       snap=485000 237000/485000 moved=237000 skipped=0 ips=3046.2
+[78.5s] processing running   moving       snap=485000 239500/485000 moved=239500 skipped=0 ips=3058.4
+[79.0s] processing running   moving       snap=485000 242000/485000 moved=242000 skipped=0 ips=3070.5
+[79.5s] processing running   moving       snap=485000 244500/485000 moved=244500 skipped=0 ips=3082.4
+[80.0s] processing running   moving       snap=485000 247000/485000 moved=247000 skipped=0 ips=3094.2
+[80.5s] processing running   moving       snap=485000 249500/485000 moved=249500 skipped=0 ips=3105.9
+[81.0s] processing running   moving       snap=485000 252000/485000 moved=252000 skipped=0 ips=3117.4
+[81.5s] processing running   moving       snap=485000 254500/485000 moved=254500 skipped=0 ips=3128.8
+[82.0s] processing running   moving       snap=485000 257000/485000 moved=257000 skipped=0 ips=3140
+[82.5s] processing running   moving       snap=485000 259500/485000 moved=259500 skipped=0 ips=3151.1
+[83.0s] processing running   moving       snap=485000 261500/485000 moved=261500 skipped=0 ips=3156.1
+[83.5s] processing running   moving       snap=485000 264000/485000 moved=264000 skipped=0 ips=3167
+[84.0s] processing running   moving       snap=485000 266000/485000 moved=266000 skipped=0 ips=3171.8
+[84.5s] processing running   moving       snap=485000 269000/485000 moved=269000 skipped=0 ips=3188.5
+[85.0s] processing running   moving       snap=485000 271500/485000 moved=271500 skipped=0 ips=3199
+[85.5s] processing running   moving       snap=485000 274000/485000 moved=274000 skipped=0 ips=3209.3
+[86.0s] processing running   moving       snap=485000 276500/485000 moved=276500 skipped=0 ips=3219.5
+[86.5s] processing running   moving       snap=485000 279000/485000 moved=279000 skipped=0 ips=3229.7
+[87.1s] processing running   moving       snap=485000 281500/485000 moved=281500 skipped=0 ips=3239.7
+[87.6s] processing running   moving       snap=485000 284000/485000 moved=284000 skipped=0 ips=3249.5
+[88.1s] processing running   moving       snap=485000 286500/485000 moved=286500 skipped=0 ips=3259.3
+[88.6s] processing running   moving       snap=485000 289000/485000 moved=289000 skipped=0 ips=3268.9
+[89.1s] processing running   moving       snap=485000 291500/485000 moved=291500 skipped=0 ips=3278.4
+[89.6s] processing running   moving       snap=485000 294000/485000 moved=294000 skipped=0 ips=3287.9
+[90.1s] processing running   moving       snap=485000 296500/485000 moved=296500 skipped=0 ips=3297.2
+[90.6s] processing running   moving       snap=485000 299000/485000 moved=299000 skipped=0 ips=3306.4
+[91.1s] processing running   moving       snap=485000 301500/485000 moved=301500 skipped=0 ips=3315.5
+[91.6s] processing running   moving       snap=485000 304000/485000 moved=304000 skipped=0 ips=3324.5
+[92.1s] processing running   moving       snap=485000 306000/485000 moved=306000 skipped=0 ips=3327.8
+[92.6s] processing running   moving       snap=485000 308500/485000 moved=308500 skipped=0 ips=3336.4
+[93.1s] processing running   moving       snap=485000 311000/485000 moved=311000 skipped=0 ips=3345.2
+[93.6s] processing running   moving       snap=485000 313500/485000 moved=313500 skipped=0 ips=3353.8
+[94.1s] processing running   moving       snap=485000 316000/485000 moved=316000 skipped=0 ips=3362.5
+[94.6s] processing running   moving       snap=485000 318500/485000 moved=318500 skipped=0 ips=3371
+[95.2s] processing running   moving       snap=485000 321000/485000 moved=321000 skipped=0 ips=3379.3
+[95.7s] processing running   moving       snap=485000 323500/485000 moved=323500 skipped=0 ips=3387.7
+[96.2s] processing running   moving       snap=485000 326000/485000 moved=326000 skipped=0 ips=3396
+[96.7s] processing running   moving       snap=485000 328500/485000 moved=328500 skipped=0 ips=3404.2
+[97.2s] processing running   moving       snap=485000 330500/485000 moved=330500 skipped=0 ips=3407.1
+[97.7s] processing running   moving       snap=485000 333000/485000 moved=333000 skipped=0 ips=3415.1
+[98.2s] processing running   moving       snap=485000 335500/485000 moved=335500 skipped=0 ips=3423
+[98.7s] processing running   moving       snap=485000 338000/485000 moved=338000 skipped=0 ips=3430.8
+[99.2s] processing running   moving       snap=485000 340500/485000 moved=340500 skipped=0 ips=3438.6
+[99.7s] processing running   moving       snap=485000 343000/485000 moved=343000 skipped=0 ips=3446.2
+[100.2s] processing running   moving       snap=485000 345500/485000 moved=345500 skipped=0 ips=3453.9
+[100.7s] processing running   moving       snap=485000 347500/485000 moved=347500 skipped=0 ips=3456.4
+[101.2s] processing running   moving       snap=485000 349500/485000 moved=349500 skipped=0 ips=3459
+[101.7s] processing running   moving       snap=485000 352000/485000 moved=352000 skipped=0 ips=3466.4
+[102.2s] processing running   moving       snap=485000 354500/485000 moved=354500 skipped=0 ips=3473.8
+[102.7s] processing running   moving       snap=485000 357000/485000 moved=357000 skipped=0 ips=3481
+[103.2s] processing running   moving       snap=485000 359500/485000 moved=359500 skipped=0 ips=3488.2
+[103.7s] processing running   moving       snap=485000 362000/485000 moved=362000 skipped=0 ips=3495.4
+[104.2s] processing running   moving       snap=485000 364500/485000 moved=364500 skipped=0 ips=3502.5
+[104.7s] processing running   moving       snap=485000 367000/485000 moved=367000 skipped=0 ips=3509.4
+[105.2s] processing running   moving       snap=485000 369500/485000 moved=369500 skipped=0 ips=3516.4
+[105.7s] processing running   moving       snap=485000 372000/485000 moved=372000 skipped=0 ips=3523.2
+[106.3s] processing running   moving       snap=485000 374500/485000 moved=374500 skipped=0 ips=3530
+[106.8s] processing running   moving       snap=485000 377000/485000 moved=377000 skipped=0 ips=3536.8
+[107.3s] processing running   moving       snap=485000 379500/485000 moved=379500 skipped=0 ips=3543.5
+[107.8s] processing running   moving       snap=485000 381500/485000 moved=381500 skipped=0 ips=3545.4
+[108.3s] processing running   moving       snap=485000 384000/485000 moved=384000 skipped=0 ips=3552
+[108.8s] processing running   moving       snap=485000 386500/485000 moved=386500 skipped=0 ips=3558.5
+[109.3s] processing running   moving       snap=485000 389000/485000 moved=389000 skipped=0 ips=3564.9
+[109.8s] processing running   moving       snap=485000 391500/485000 moved=391500 skipped=0 ips=3571.3
+[110.3s] processing running   moving       snap=485000 394000/485000 moved=394000 skipped=0 ips=3577.6
+[110.8s] processing running   moving       snap=485000 396500/485000 moved=396500 skipped=0 ips=3583.9
+[111.3s] processing running   moving       snap=485000 399000/485000 moved=399000 skipped=0 ips=3590
+[111.8s] processing running   moving       snap=485000 401500/485000 moved=401500 skipped=0 ips=3596.3
+[112.3s] processing running   moving       snap=485000 403500/485000 moved=403500 skipped=0 ips=3597.9
+[112.8s] processing running   moving       snap=485000 406000/485000 moved=406000 skipped=0 ips=3604
+[113.3s] processing running   moving       snap=485000 408500/485000 moved=408500 skipped=0 ips=3610
+[113.8s] processing running   moving       snap=485000 411000/485000 moved=411000 skipped=0 ips=3615.9
+[114.3s] processing running   moving       snap=485000 413500/485000 moved=413500 skipped=0 ips=3621.9
+[114.8s] processing running   moving       snap=485000 416000/485000 moved=416000 skipped=0 ips=3627.7
+[115.3s] processing running   moving       snap=485000 418000/485000 moved=418000 skipped=0 ips=3629.2
+[115.8s] processing running   moving       snap=485000 420500/485000 moved=420500 skipped=0 ips=3635
+[116.3s] processing running   moving       snap=485000 423000/485000 moved=423000 skipped=0 ips=3640.7
+[116.9s] processing running   moving       snap=485000 425500/485000 moved=425500 skipped=0 ips=3646.4
+[117.4s] processing running   moving       snap=485000 428000/485000 moved=428000 skipped=0 ips=3652.1
+[117.9s] processing running   moving       snap=485000 430500/485000 moved=430500 skipped=0 ips=3657.6
+[118.4s] processing running   moving       snap=485000 433000/485000 moved=433000 skipped=0 ips=3663.2
+[118.9s] processing running   moving       snap=485000 435500/485000 moved=435500 skipped=0 ips=3668.7
+[119.4s] processing running   moving       snap=485000 437500/485000 moved=437500 skipped=0 ips=3669.9
+[119.9s] processing running   moving       snap=485000 440000/485000 moved=440000 skipped=0 ips=3675.3
+[120.4s] processing running   moving       snap=485000 442500/485000 moved=442500 skipped=0 ips=3680.7
+[120.9s] processing running   moving       snap=485000 445000/485000 moved=445000 skipped=0 ips=3686
+[121.4s] processing running   moving       snap=485000 447500/485000 moved=447500 skipped=0 ips=3691.3
+[121.9s] processing running   moving       snap=485000 450000/485000 moved=450000 skipped=0 ips=3696.5
+[122.4s] processing running   moving       snap=485000 452000/485000 moved=452000 skipped=0 ips=3697.6
+[122.9s] processing running   moving       snap=485000 454500/485000 moved=454500 skipped=0 ips=3702.7
+[123.4s] processing running   moving       snap=485000 457000/485000 moved=457000 skipped=0 ips=3707.9
+[123.9s] processing running   moving       snap=485000 459500/485000 moved=459500 skipped=0 ips=3713
+[124.4s] processing running   moving       snap=485000 462000/485000 moved=462000 skipped=0 ips=3718
+[124.9s] processing running   moving       snap=485000 464500/485000 moved=464500 skipped=0 ips=3723
+[125.4s] processing running   moving       snap=485000 467000/485000 moved=467000 skipped=0 ips=3727.9
+[125.9s] processing running   moving       snap=485000 469500/485000 moved=469500 skipped=0 ips=3732.9
+[126.4s] processing running   moving       snap=485000 472000/485000 moved=472000 skipped=0 ips=3737.8
+[126.9s] processing running   moving       snap=485000 474500/485000 moved=474500 skipped=0 ips=3742.6
+[127.5s] processing running   moving       snap=485000 477000/485000 moved=477000 skipped=0 ips=3747.3
+[128.0s] processing running   moving       snap=485000 479500/485000 moved=479500 skipped=0 ips=3752.1
+[128.5s] processing running   moving       snap=485000 481500/485000 moved=481500 skipped=0 ips=3752.9
+[129.0s] processing running   moving       snap=485000 484000/485000 moved=484000 skipped=0 ips=3757.6
+[129.5s] completed  completed -            snap=485000 485000/485000 moved=485000 skipped=0 ips=3759.2
+
+RESULT {
+  "jobId": "f3397242-cd68-4227-9456-868b2ce83c50",
+  "status": "completed",
+  "totalCount": 485000,
+  "movedCount": 485000,
+  "skippedCount": 0,
+  "submitMs": 157,
+  "queueWaitMs": 119,
+  "timeToFirstProgressMs": 23930,
+  "snapshotDoneObservedMs": 23426,
+  "wallClockMs": 129477,
+  "processingSeconds": 129.016,
+  "throughputItemsPerSec": 3759.2,
+  "attemptCount": 1,
+  "createdAt": "2026-12-23T06:28:09.944Z",
+  "pickup": {
+    "claimedMs": 121,
+    "firstStepMs": 145,
+    "firstMoveBatchMs": 23687
+  }
+}

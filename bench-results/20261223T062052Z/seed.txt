@@ -1,0 +1,35 @@
+{"level":30,"time":"2026-12-23T06:21:04.522Z","service":"seed","workspace":"Large","workspaceId":"11111111-1111-4111-8111-111111111111","rows":500000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:21:04.562Z","service":"seed","workspace":"Small 1","workspaceId":"22222222-2222-4222-8222-000000000001","rows":2000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:21:04.592Z","service":"seed","workspace":"Small 2","workspaceId":"22222222-2222-4222-8222-000000000002","rows":2500,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:21:04.649Z","service":"seed","workspace":"Small 3","workspaceId":"22222222-2222-4222-8222-000000000003","rows":3000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:21:04.727Z","service":"seed","workspace":"Small 4","workspaceId":"22222222-2222-4222-8222-000000000004","rows":4000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:21:04.841Z","service":"seed","workspace":"Small 5","workspaceId":"22222222-2222-4222-8222-000000000005","rows":5000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:21:05.042Z","service":"seed","seconds":10.9,"largeWorkspaceStages":{"new_lead":90000,"contacted":70000,"qualified":50000,"demo_scheduled":40000,"needs_analysis":35000,"proposal_sent":45000,"negotiation":30000,"contract_sent":20000,"verbal_commit":15000,"closed_won":40000,"closed_lost":50000,"on_hold":15000},"msg":"seed done"}
+{"level":30,"time":"2026-12-23T06:23:40.361Z","service":"seed","workspace":"Large","workspaceId":"11111111-1111-4111-8111-111111111111","rows":500000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:23:40.410Z","service":"seed","workspace":"Small 1","workspaceId":"22222222-2222-4222-8222-000000000001","rows":2000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:23:40.455Z","service":"seed","workspace":"Small 2","workspaceId":"22222222-2222-4222-8222-000000000002","rows":2500,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:23:40.515Z","service":"seed","workspace":"Small 3","workspaceId":"22222222-2222-4222-8222-000000000003","rows":3000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:23:40.623Z","service":"seed","workspace":"Small 4","workspaceId":"22222222-2222-4222-8222-000000000004","rows":4000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:23:40.723Z","service":"seed","workspace":"Small 5","workspaceId":"22222222-2222-4222-8222-000000000005","rows":5000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:23:40.919Z","service":"seed","seconds":12.9,"largeWorkspaceStages":{"new_lead":90000,"contacted":70000,"qualified":50000,"demo_scheduled":40000,"needs_analysis":35000,"proposal_sent":45000,"negotiation":30000,"contract_sent":20000,"verbal_commit":15000,"closed_won":40000,"closed_lost":50000,"on_hold":15000},"msg":"seed done"}
+{"level":30,"time":"2026-12-23T06:25:54.415Z","service":"seed","workspace":"Large","workspaceId":"11111111-1111-4111-8111-111111111111","rows":500000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:25:54.469Z","service":"seed","workspace":"Small 1","workspaceId":"22222222-2222-4222-8222-000000000001","rows":2000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:25:54.522Z","service":"seed","workspace":"Small 2","workspaceId":"22222222-2222-4222-8222-000000000002","rows":2500,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:25:54.571Z","service":"seed","workspace":"Small 3","workspaceId":"22222222-2222-4222-8222-000000000003","rows":3000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:25:54.659Z","service":"seed","workspace":"Small 4","workspaceId":"22222222-2222-4222-8222-000000000004","rows":4000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:25:54.798Z","service":"seed","workspace":"Small 5","workspaceId":"22222222-2222-4222-8222-000000000005","rows":5000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:25:55.020Z","service":"seed","seconds":13.2,"largeWorkspaceStages":{"new_lead":90000,"contacted":70000,"qualified":50000,"demo_scheduled":40000,"needs_analysis":35000,"proposal_sent":45000,"negotiation":30000,"contract_sent":20000,"verbal_commit":15000,"closed_won":40000,"closed_lost":50000,"on_hold":15000},"msg":"seed done"}
+{"level":30,"time":"2026-12-23T06:27:07.500Z","service":"seed","workspace":"Large","workspaceId":"11111111-1111-4111-8111-111111111111","rows":500000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:27:07.560Z","service":"seed","workspace":"Small 1","workspaceId":"22222222-2222-4222-8222-000000000001","rows":2000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:27:07.611Z","service":"seed","workspace":"Small 2","workspaceId":"22222222-2222-4222-8222-000000000002","rows":2500,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:27:07.667Z","service":"seed","workspace":"Small 3","workspaceId":"22222222-2222-4222-8222-000000000003","rows":3000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:27:07.718Z","service":"seed","workspace":"Small 4","workspaceId":"22222222-2222-4222-8222-000000000004","rows":4000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:27:07.866Z","service":"seed","workspace":"Small 5","workspaceId":"22222222-2222-4222-8222-000000000005","rows":5000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:27:08.078Z","service":"seed","seconds":14.6,"largeWorkspaceStages":{"new_lead":90000,"contacted":70000,"qualified":50000,"demo_scheduled":40000,"needs_analysis":35000,"proposal_sent":45000,"negotiation":30000,"contract_sent":20000,"verbal_commit":15000,"closed_won":40000,"closed_lost":50000,"on_hold":15000},"msg":"seed done"}
+{"level":30,"time":"2026-12-23T06:28:06.465Z","service":"seed","workspace":"Large","workspaceId":"11111111-1111-4111-8111-111111111111","rows":500000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:28:06.526Z","service":"seed","workspace":"Small 1","workspaceId":"22222222-2222-4222-8222-000000000001","rows":2000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:28:06.569Z","service":"seed","workspace":"Small 2","workspaceId":"22222222-2222-4222-8222-000000000002","rows":2500,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:28:06.632Z","service":"seed","workspace":"Small 3","workspaceId":"22222222-2222-4222-8222-000000000003","rows":3000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:28:06.714Z","service":"seed","workspace":"Small 4","workspaceId":"22222222-2222-4222-8222-000000000004","rows":4000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:28:06.808Z","service":"seed","workspace":"Small 5","workspaceId":"22222222-2222-4222-8222-000000000005","rows":5000,"msg":"seeded workspace"}
+{"level":30,"time":"2026-12-23T06:28:07.011Z","service":"seed","seconds":13.4,"largeWorkspaceStages":{"new_lead":90000,"contacted":70000,"qualified":50000,"demo_scheduled":40000,"needs_analysis":35000,"proposal_sent":45000,"negotiation":30000,"contract_sent":20000,"verbal_commit":15000,"closed_won":40000,"closed_lost":50000,"on_hold":15000},"msg":"seed done"}

@@ -91,7 +91,8 @@ against the containers:
 - Submit → picked up through the queue 54 ms later → completed; identical resubmit → 202, same `jobId`,
   `Idempotent-Replayed: true`. `verify-job.sql` 12/12.
 - `kill-resume.sh --docker`: SIGKILL mid-job → `stalled` once the 30 s lease expired → worker restarted →
-  BullMQ redelivered the message at its first stalled check → resumed on attempt 2 without redoing batches →
+  BullMQ redelivered the message 15 s after the restart (the new worker's second stalled check) → resumed on
+  attempt 2 without redoing batches →
   completed, `verify-job.sql` 12/12.
 - `docker compose stop worker` mid-job: exit code 0 in 222 ms, the batch committed, the lease released and the
   message handed back as `delayed`; after `start` the job completed on attempt 2.

@@ -1,0 +1,96 @@
+[
+  {
+    "phase": "3 during bulk · large ws (same)",
+    "workspace": "11111111-1111-4111-8111-111111111111",
+    "vus": 10,
+    "seconds": 118.6,
+    "rps": 4042.2,
+    "all": {
+      "count": 479257,
+      "errors": 0,
+      "p50": 2.1,
+      "p95": 4.3,
+      "p99": 8,
+      "max": 576.8
+    },
+    "list": {
+      "count": 239630,
+      "errors": 0,
+      "p50": 1.5,
+      "p95": 2.6,
+      "p99": 4.6,
+      "max": 159.9
+    },
+    "move": {
+      "count": 239627,
+      "errors": 0,
+      "p50": 2.9,
+      "p95": 5.3,
+      "p99": 11.1,
+      "max": 576.8
+    },
+    "bulk": {
+      "jobId": "bf1548cf-28f0-460b-b950-7bb94e22cc22",
+      "status": "completed",
+      "totalCount": 484772,
+      "movedCount": 480151,
+      "skippedCount": 4621,
+      "submitMs": 164,
+      "queueWaitMs": 123,
+      "timeToFirstProgressMs": 20245,
+      "snapshotDoneObservedMs": 19744,
+      "wallClockMs": 118594,
+      "processingSeconds": 118.372,
+      "throughputItemsPerSec": 4095.3,
+      "attemptCount": 1,
+      "createdAt": "2026-12-23T06:30:36.075Z"
+    }
+  },
+  {
+    "phase": "4 during bulk · small ws 2 (different)",
+    "workspace": "22222222-2222-4222-8222-000000000002",
+    "vus": 10,
+    "seconds": 127.1,
+    "rps": 4133.9,
+    "all": {
+      "count": 525248,
+      "errors": 0,
+      "p50": 2.3,
+      "p95": 4,
+      "p99": 5.5,
+      "max": 46.5
+    },
+    "list": {
+      "count": 262627,
+      "errors": 0,
+      "p50": 1.6,
+      "p95": 2.6,
+      "p99": 3.9,
+      "max": 35.5
+    },
+    "move": {
+      "count": 262621,
+      "errors": 0,
+      "p50": 3.1,
+      "p95": 4.4,
+      "p99": 6.2,
+      "max": 46.5
+    },
+    "bulk": {
+      "jobId": "89dad333-5173-4776-ba81-0d15a91f4867",
+      "status": "completed",
+      "totalCount": 485000,
+      "movedCount": 485000,
+      "skippedCount": 0,
+      "submitMs": 130,
+      "queueWaitMs": 123,
+      "timeToFirstProgressMs": 19698,
+      "snapshotDoneObservedMs": 19197,
+      "wallClockMs": 127056,
+      "processingSeconds": 126.433,
+      "throughputItemsPerSec": 3836,
+      "attemptCount": 1,
+      "createdAt": "2026-12-23T06:32:51.943Z"
+    }
+  }
+]

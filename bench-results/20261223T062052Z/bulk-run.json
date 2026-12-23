@@ -1,0 +1,21 @@
+{
+  "jobId": "e1d03c05-0378-40f1-9e06-3e9cb64eec74",
+  "status": "completed",
+  "totalCount": 50000,
+  "movedCount": 50000,
+  "skippedCount": 0,
+  "submitMs": 102,
+  "queueWaitMs": 57,
+  "timeToFirstProgressMs": 2640,
+  "snapshotDoneObservedMs": 2640,
+  "wallClockMs": 13255,
+  "processingSeconds": 12.876,
+  "throughputItemsPerSec": 3883.2,
+  "attemptCount": 1,
+  "createdAt": "2026-12-23T06:21:08.340Z",
+  "pickup": {
+    "claimedMs": 59,
+    "firstStepMs": 87,
+    "firstMoveBatchMs": 2418
+  }
+}

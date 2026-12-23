@@ -69,9 +69,10 @@ BullMQ dropped after `BULLMQ_MAX_STALLED` redeliveries. Delivery is therefore **
 delivery funnels into the same Postgres claim, so duplicates are harmless.
 
 **Crash timeline.** A SIGKILLed worker stops renewing two things: the DB lease (30 s) and the BullMQ lock (30 s).
-A *live* worker's stalled check (every 15 s) moves the message back after the lock expires; the processor then
-finds the lease expired and re-claims with token + 1. Resume ≈ 30–45 s after the kill, against ≈ 31 s when
-polling (BENCHMARKS.md has the measured timeline). If the message comes back while the lease is still live, it
+A *running* worker's stalled checks (every 15 s; the first marks the message, the next moves it back once the
+lock is gone) redeliver it; the processor finds the lease expired and re-claims with token + 1. Measured: 31 s
+from kill to resume when a worker was already running (polling: 31 s), 46 s when the only worker started after
+the lock expired, because it needs its own two checks (BENCHMARKS.md §3). If the message comes back while the lease is still live, it
 is re-checked 5 s later, never run twice. A zombie that wakes up after a re-claim fails its fence and writes
 nothing.
 

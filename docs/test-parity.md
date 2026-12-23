@@ -3,7 +3,7 @@
 Every test of the v2 suite, mapped to the v3 suite. The v2 list was saved from tag `v2-polling` before the change (`npm test -- --verbose`, `/tmp/baseline-tests.txt`) and compared with a `--verbose` run of this branch.
 
 - v2 baseline: **183** tests, all passing.
-- v3: **229** tests, all passing: **149** kept as they were, **32** adapted (same name, same property, new calling code), **2** intentionally replaced, plus **46** new tests.
+- v3: **232** tests, all passing: **149** kept as they were, **32** adapted (same name, same property, new calling code), **2** intentionally replaced, plus **49** new tests.
 - Deleted without a replacement: **none**.
 
 Why tests changed:
@@ -201,7 +201,7 @@ Why tests changed:
 | `worker/test/unit/lifecycle.spec.ts` | slots that never finish → exit 1 after SHUTDOWN_TIMEOUT_MS, pool not awaited | Kept | same |  |
 | `worker/test/unit/lifecycle.spec.ts` | is idempotent and a fatal trigger exits 1 | Kept | same |  |
 
-## New in v3 (46)
+## New in v3 (49)
 
 | File | Test |
 |---|---|
@@ -214,6 +214,9 @@ Why tests changed:
 | `api/test/unit/config.spec.ts` | validates the Redis settings used for dispatch |
 | `api/test/unit/lifecycle.spec.ts` | a failing queue close is logged and does not change the exit code |
 | `api/test/unit/lifecycle.spec.ts` | closes the queue connection after the HTTP drain and before the pool |
+| `scripts/test/bench-pickup.spec.ts` | a job without a snapshot chunk (already snapshotted) starts with a move batch |
+| `scripts/test/bench-pickup.spec.ts` | measures submit → first committed step and submit → first moved batch for its own job only |
+| `scripts/test/bench-pickup.spec.ts` | returns nulls when the log has no line for the job |
 | `shared/test/messaging.spec.ts` | accepts a v1 payload |
 | `shared/test/messaging.spec.ts` | adds one message: jobId = bulk job id, versioned payload, removed on complete/fail |
 | `shared/test/messaging.spec.ts` | can dispatch the same bulk job again once its message is gone (what the sweep relies on) |

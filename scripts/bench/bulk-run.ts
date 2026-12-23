@@ -1,11 +1,46 @@
 /**
  * Submits the benchmark bulk move and follows it to completion.
  *   npm run bench:bulk -- [--api=http://localhost:3000] [--ws=<uuid>] [--out=bench-results/x] [--name=bulk-run]
- *                         [--filter='{"stage":"qualified"}'] [--target=proposal_sent]
+ *                         [--filter='{"stage":"qualified"}'] [--target=proposal_sent] [--worker-log=worker.log]
  * Default request: { filter: { stage: "qualified", status: "open" }, targetStage: "proposal_sent" }
  * (exactly 50,000 items on the full profile, 2,000 on the small one).
+ * --worker-log: the worker's pino output; adds the pickup latency (submit → first committed step) from it.
  */
+import { existsSync, readFileSync } from 'node:fs';
 import { arg, bulkRequest, fmt, http, interruptSignal, LARGE_WS, outName, sleep, writeOut } from './lib';
+
+export interface Pickup {
+  /** createdAt → the worker's "claimed job" line. */
+  claimedMs: number | null;
+  /** createdAt → the first committed step of the job (snapshot chunk, or move batch if there was no snapshot). */
+  firstStepMs: number | null;
+  /** createdAt → the first committed move batch. */
+  firstMoveBatchMs: number | null;
+}
+
+/**
+ * Pickup latency from the worker's pino log (one JSON object per line). createdAt is the job row's timestamp
+ * (DB clock); the log times are the worker's clock: both are this machine in the benchmarks.
+ */
+export function pickupFromLog(log: string, jobId: string, createdAt: string): Pickup {
+  const t0 = Date.parse(createdAt);
+  const first: Record<string, number> = {};
+  for (const raw of log.split('\n')) {
+    let e: { jobId?: string; msg?: string; time?: string | number };
+    try {
+      e = JSON.parse(raw) as typeof e;
+    } catch {
+      continue; // npm banners, blank lines
+    }
+    if (e.jobId !== jobId || !e.msg || e.time === undefined || first[e.msg] !== undefined) continue;
+    first[e.msg] = typeof e.time === 'number' ? e.time : Date.parse(e.time);
+  }
+  const since = (t: number | undefined) => (t === undefined ? null : t - t0);
+  const chunk = first['snapshot chunk committed'];
+  const batch = first['batch committed'];
+  const step = chunk === undefined ? batch : batch === undefined ? chunk : Math.min(chunk, batch);
+  return { claimedMs: since(first['claimed job']), firstStepMs: since(step), firstMoveBatchMs: since(batch) };
+}
 
 export interface BulkResult {
   jobId: string;
@@ -22,6 +57,9 @@ export interface BulkResult {
   processingSeconds: number | null;
   throughputItemsPerSec: number | null;
   attemptCount: number;
+  createdAt: string;
+  /** Only with --worker-log. */
+  pickup?: Pickup;
 }
 
 export async function runBulk(opts: {
@@ -78,6 +116,7 @@ export async function runBulk(opts: {
         processingSeconds,
         throughputItemsPerSec: processingSeconds ? Math.round((done / processingSeconds) * 10) / 10 : null,
         attemptCount: p.attemptCount,
+        createdAt: p.createdAt,
       };
     }
     await sleep(opts.pollMs ?? 500);
@@ -89,8 +128,15 @@ if (require.main === module) {
   const ws = arg('ws', LARGE_WS)!;
   const body = bulkRequest();
   console.log(`request: ${JSON.stringify(body)}`);
+  const workerLog = arg('worker-log');
   runBulk({ api, ws, body, signal: interruptSignal() }).then(
-    (r) => {
+    async (r) => {
+      if (workerLog) {
+        await sleep(500); // let the worker's last lines reach the file
+        r.pickup = existsSync(workerLog)
+          ? pickupFromLog(readFileSync(workerLog, 'utf8'), r.jobId, r.createdAt)
+          : undefined;
+      }
       console.log('\nRESULT ' + JSON.stringify(r, null, 2));
       writeOut(arg('out'), outName('bulk-run'), r);
     },

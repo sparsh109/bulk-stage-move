@@ -1,0 +1,76 @@
+mode=local kill_phase=move kill_at=30000 restart=stalled api=http://localhost:3100
+submitted job a0f0cc82-dc37-45f0-abe6-4e6d2e64e27c total=50000
+KILLED at +7903 ms: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +1s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +2s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +3s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +4s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +5s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +6s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +7s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +8s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +9s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +10s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +11s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +12s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +13s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +14s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +15s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +16s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +17s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +18s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +19s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +20s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +21s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +22s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +23s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +24s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +25s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +26s: processing health=running  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  down +27s: processing health=stalled  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+STALLED observed after lease expiry
+RESTARTED worker after 30394 ms of downtime
+  restarted +0s: processing health=stalled  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  restarted +1s: processing health=stalled  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  restarted +3s: processing health=stalled  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  restarted +4s: processing health=stalled  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  restarted +6s: processing health=stalled  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  restarted +8s: processing health=stalled  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  restarted +9s: processing health=stalled  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  restarted +11s: processing health=stalled  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  restarted +12s: processing health=stalled  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  restarted +14s: processing health=stalled  phase=moving       snap=50000 moved=30500 skipped=0 remaining=19500 attempt=1 lease=2026-12-23T06:26:32.966Z
+  restarted +15s: processing health=running  phase=moving       snap=50000 moved=33000 skipped=0 remaining=17000 attempt=2 lease=2026-12-23T06:27:19.079Z
+RESUMED (re-claimed, attempt 2) 16023 ms after restart
+COMPLETED: completed  health=completed phase=null         snap=50000 moved=50000 skipped=0 remaining=0 attempt=2 lease=null
+time_to_resume_after_restart_ms=16023
+kill_to_resume_ms=46417
+total_wall_clock_ms=57237
+TIMELINE (restart=stalled):
+  kill                       +0 ms
+  worker restarted           +30394 ms
+  BullMQ stall (redelivery)  +45627 ms
+  DB lease expiry            +29881 ms
+  stalled observed (API)     +30346 ms
+  resumed (attempt 2)        +46417 ms
+  completed                  +49334 ms
+queue states after the kill:
+   +45627 ms  active stalled=1 started=2
+   +49079 ms  gone  
+verify-job.sql:
+                check_name                 | expected  |  actual   | ok 
+-------------------------------------------+-----------+-----------+----
+ job exists and is completed               | completed | completed | t
+ items not in a terminal state             | 0         | 0         | t
+ total_count = number of snapshot items    | 50000     | 50000     | t
+ moved_count + skipped_count = total_count | 50000     | 50000     | t
+ moved_count = items with status moved     | 50000     | 50000     | t
+ skipped_count = items skipped_conflict    | 0         | 0         | t
+ bulk transitions for job = moved_count    | 50000     | 50000     | t
+ moved items without exactly 1 transition  | 0         | 0         | t
+ moved items with wrong from/to stage      | 0         | 0         | t
+ skipped items with a transition           | 0         | 0         | t
+ transitions for opps outside the snapshot | 0         | 0         | t
+ duplicate (bulk_job_id, opportunity_id)   | 0         | 0         | t
+(12 rows)
+
