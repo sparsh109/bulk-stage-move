@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # Kill the worker with SIGKILL in the middle of a 50K bulk job, restart it, prove the job completes correctly.
-#   npm run bench:kill -- [--docker | --local] [--kill-phase=move|snapshot] [--kill-at=N] [--out=bench-results/x]
+#   npm run bench:kill -- [--docker | --local] [--kill-phase=move|snapshot] [--kill-at=N]
+#                         [--restart=stalled|immediate] [--out=bench-results/x]
 # --kill-phase=move (default): kill once movedCount >= kill-at (default 30000).
 # --kill-phase=snapshot: kill during the snapshot phase once snapshottedCount >= kill-at (default 20000).
 # --docker (default when Docker is available): `docker compose kill -s SIGKILL worker` / `docker compose start worker`.
+# --restart=stalled (default): restart the worker only once the progress endpoint shows `stalled` (the DB lease
+#          expired), as in the v2 benchmark. --restart=immediate: restart right after the kill; the new worker
+#          then waits for BullMQ to redeliver the message (lock expiry + stalled check) and for the DB lease.
+# The timeline at the end puts kill, BullMQ stall (message back to waiting/delayed), DB lease expiry, restart
+# and resume on one clock (BullMQ state from scripts/bench/queue-watch.ts).
 # --local: the script starts `node worker/dist/bootstrap.js` itself and kills it with `kill -9 <pid>`.
 #          Requires: api running (API_URL, default http://localhost:3000), `npm run build` done, NO other worker
 #          running against the same database. Extra worker env (e.g. BATCH_PAUSE_MS) is passed through.
@@ -15,6 +21,7 @@ API=${API_URL:-http://localhost:3000}
 WS=${WS:-11111111-1111-4111-8111-111111111111}
 KILL_AT=""
 KILL_PHASE=move
+RESTART=stalled
 OUT=""
 MODE=""
 for a in "$@"; do
@@ -23,6 +30,7 @@ for a in "$@"; do
     --local) MODE=local ;;
     --kill-at=*) KILL_AT="${a#*=}" ;;
     --kill-phase=*) KILL_PHASE="${a#*=}" ;;
+    --restart=*) RESTART="${a#*=}" ;;
     --out=*) OUT="${a#*=}" ;;
   esac
 done
@@ -34,6 +42,10 @@ case "$KILL_PHASE" in
   snapshot) KILL_AT=${KILL_AT:-20000}; SUFFIX="-snapshot" ;;
   *) echo "--kill-phase must be move or snapshot" >&2; exit 2 ;;
 esac
+case "$RESTART" in stalled|immediate) ;; *) echo "--restart must be stalled or immediate" >&2; exit 2 ;; esac
+[ "$RESTART" = immediate ] && SUFFIX="$SUFFIX-immediate"
+# The queue as seen from this host: compose Redis (DB 0, prefix bulk) or the local REDIS_URL.
+if [ "$MODE" = docker ]; then WATCH_REDIS="redis://localhost:${REDIS_HOST_PORT:-6379}/0"; else WATCH_REDIS="${REDIS_URL:-redis://localhost:6379}"; fi
 if [ -n "$OUT" ]; then mkdir -p "$OUT"; exec > >(tee "$OUT/kill-resume$SUFFIX.txt") 2>&1; fi
 WORKER_LOG="${OUT:-/tmp}/kill-resume$SUFFIX-worker.log"
 
@@ -54,13 +66,18 @@ kill_worker() {
   if [ "$MODE" = docker ]; then docker compose kill -s SIGKILL worker >/dev/null
   else kill -9 "$WORKER_PID"; wait "$WORKER_PID" 2>/dev/null || true; fi
 }
-cleanup() { if [ "$MODE" = local ] && [ -n "$WORKER_PID" ]; then kill -TERM "$WORKER_PID" 2>/dev/null || true; fi; }
+WATCH_PID=""
+WATCH_LOG="${OUT:-/tmp}/kill-resume$SUFFIX-queue.log"
+cleanup() {
+  if [ "$MODE" = local ] && [ -n "$WORKER_PID" ]; then kill -TERM "$WORKER_PID" 2>/dev/null || true; fi
+  if [ -n "$WATCH_PID" ]; then kill -TERM "$WATCH_PID" 2>/dev/null || true; fi
+}
 trap cleanup EXIT
 
 curl -sf -o /dev/null "$API/opportunities?stage=qualified&limit=1" -H "X-Workspace-Id: $WS" \
   || { echo "api not reachable at $API" >&2; exit 1; }
 
-echo "mode=$MODE kill_phase=$KILL_PHASE kill_at=$KILL_AT api=$API"
+echo "mode=$MODE kill_phase=$KILL_PHASE kill_at=$KILL_AT restart=$RESTART api=$API"
 [ "$MODE" = local ] && start_worker
 
 T0=$(now_ms)
@@ -68,6 +85,8 @@ SUB=$(curl -s -XPOST "$API/bulk-jobs" -H "X-Workspace-Id: $WS" -H 'content-type:
   -d '{"filter":{"stage":"qualified","status":"open"},"targetStage":"proposal_sent"}')
 JOB=$(jget "$SUB" jobId)
 echo "submitted job $JOB total=$(jget "$SUB" totalCount)"
+node --import tsx scripts/bench/queue-watch.ts --job="$JOB" --redis="$WATCH_REDIS" > "$WATCH_LOG" 2>&1 &
+WATCH_PID=$!
 
 worker_alive() { [ "$MODE" = docker ] || kill -0 "$WORKER_PID" 2>/dev/null; }
 DEADLINE=$(( $(now_ms) + ${TIMEOUT_S:-600} * 1000 ))
@@ -92,24 +111,28 @@ done
 kill_worker
 T_KILL=$(now_ms)
 P=$(progress)
+LEASE_AT_KILL=$(jget "$P" leaseExpiresAt)
 echo "KILLED at +$(( (T_KILL - T0) )) ms: $(line "$P")"
 
 # 3. progress while the worker is down: still `running` until the lease expires, then `stalled`.
 #    Poll for at least 5 s and until `stalled` is observed (bounded by STALL_WAIT_S, default 60).
+#    --restart=immediate skips this: the worker comes back at once.
 STALLED_SEEN=""
+STALLED_AT=""
 i=0
-while :; do
+while [ "$RESTART" = stalled ]; do
   i=$(( i + 1 ))
   P=$(progress)
   echo "  down +${i}s: $(line "$P")"
-  [ "$(jget "$P" health)" = stalled ] && STALLED_SEEN=1
+  [ "$(jget "$P" health)" = stalled ] && { STALLED_SEEN=1; STALLED_AT=${STALLED_AT:-$(now_ms)}; }
   [ "$i" -ge 5 ] && [ -n "$STALLED_SEEN" ] && break
   [ "$i" -ge "${STALL_WAIT_S:-60}" ] && { echo "health never became stalled within ${STALL_WAIT_S:-60}s" >&2; exit 1; }
   sleep 1
 done
-echo "STALLED observed after lease expiry"
+[ "$RESTART" = stalled ] && echo "STALLED observed after lease expiry"
 
-# 4. restart. The dead worker's lease has already expired, so the new worker re-claims on its next poll.
+# 4. restart. BullMQ redelivers the dead worker's message once its lock expired (stalled check); the new worker
+#    claims it as soon as the DB lease has expired too (re-checking every LEASE_RECHECK_DELAY_MS until then).
 start_worker
 T_START=$(now_ms)
 echo "RESTARTED worker after $(( T_START - T_KILL )) ms of downtime"
@@ -123,6 +146,7 @@ while :; do
   if [ -z "$RESUMED" ] && [ $(( $(now_ms) - LAST_PRINT )) -ge 1000 ]; then
     echo "  restarted +$(( ($(now_ms) - T_START) / 1000 ))s: $(line "$P")"; LAST_PRINT=$(now_ms)
   fi
+  [ -z "$STALLED_AT" ] && [ "$(jget "$P" health)" = stalled ] && STALLED_AT=$(now_ms)
   if [ -z "$RESUMED" ] && [ "$(jget "$P" health)" = running ] && [ "$(jget "$P" attemptCount)" -ge 2 ]; then
     RESUMED=$(now_ms); echo "RESUMED (re-claimed, attempt $(jget "$P" attemptCount)) $(( RESUMED - T_START )) ms after restart"
   fi
@@ -137,6 +161,23 @@ echo "COMPLETED: $(line "$P")"
 echo "time_to_resume_after_restart_ms=$(( ${RESUMED:-$T_DONE} - T_START ))"
 echo "kill_to_resume_ms=$(( ${RESUMED:-$T_DONE} - T_KILL ))"
 echo "total_wall_clock_ms=$(( T_DONE - T0 ))"
+
+# Timeline, ms after the kill. BullMQ stall = the dead worker's message leaves `active` (a stalled check moved it
+# back after its lock expired). DB lease expiry = leaseExpiresAt at the kill (DB clock).
+kill -TERM "$WATCH_PID" 2>/dev/null || true; wait "$WATCH_PID" 2>/dev/null || true; WATCH_PID=""
+BULL_STALL=$(awk -v k="$T_KILL" '$1 > k && $3 != "" && $3 != "stalled=0" { print $1; exit }' "$WATCH_LOG")
+LEASE_MS=$(node -e 'const t=Date.parse(process.argv[1]); console.log(Number.isNaN(t) ? "" : t)' "$LEASE_AT_KILL")
+rel() { if [ -n "$1" ]; then echo "+$(( $1 - T_KILL )) ms"; else echo "n/a"; fi; }
+echo "TIMELINE (restart=$RESTART):"
+echo "  kill                       +0 ms"
+echo "  worker restarted           $(rel "$T_START")"
+echo "  BullMQ stall (redelivery)  $(rel "$BULL_STALL")"
+echo "  DB lease expiry            $(rel "$LEASE_MS")"
+echo "  stalled observed (API)     $(rel "$STALLED_AT")"
+echo "  resumed (attempt 2)        $(rel "$RESUMED")"
+echo "  completed                  $(rel "$T_DONE")"
+echo "queue states after the kill:"
+awk -v k="$T_KILL" '$1 > k { printf "  %+7d ms  %s %s %s\n", $1 - k, $2, $3, $4 }' "$WATCH_LOG"
 
 # 6. correctness proof
 echo "verify-job.sql:"
