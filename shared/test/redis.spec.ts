@@ -17,23 +17,29 @@ beforeEach(resetQueue);
 
 it('round-trips a queue job to a worker (id and data intact)', async () => {
   const connection = newTestRedis();
-  const received = new Promise<Job>((resolve) => {
-    const worker = new Worker(
-      TEST_QUEUE_NAME,
-      async (job) => {
-        resolve(job);
-        return 'ok';
-      },
-      { connection, prefix: TEST_BULL_PREFIX },
-    );
-    worker.on('completed', () => void worker.close().then(() => connection.quit()));
-  });
-  await testQueue().add('ping', { hello: 'world' }, { jobId: 'round-trip-1', removeOnComplete: true });
-
-  const job = await received;
-  expect(job.id).toBe('round-trip-1');
-  expect(job.name).toBe('ping');
-  expect(job.data).toEqual({ hello: 'world' });
+  let deliver!: (job: Job) => void;
+  const received = new Promise<Job>((resolve) => (deliver = resolve));
+  const worker = new Worker(
+    TEST_QUEUE_NAME,
+    async (job) => {
+      deliver(job);
+      return 'ok';
+    },
+    { connection, prefix: TEST_BULL_PREFIX },
+  );
+  // Close before the test ends, never from a 'completed' handler: if the next test's resetQueue() removes the job
+  // before the worker finished it, BullMQ emits 'error' (missing key) instead of 'completed', the worker stays open
+  // and Jest never exits. close() waits for the active job.
+  try {
+    await testQueue().add('ping', { hello: 'world' }, { jobId: 'round-trip-1', removeOnComplete: true });
+    const job = await received;
+    expect(job.id).toBe('round-trip-1');
+    expect(job.name).toBe('ping');
+    expect(job.data).toEqual({ hello: 'world' });
+  } finally {
+    await worker.close();
+    await connection.quit();
+  }
 });
 
 it('resetQueue removes every job of the test queue', async () => {
