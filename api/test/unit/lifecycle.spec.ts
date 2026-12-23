@@ -128,8 +128,8 @@ describe('ApiLifecycle', () => {
 
   it('shutdown middleware: once shutting down, new requests get 503 SERVICE_UNAVAILABLE with Retry-After and Connection: close', async () => {
     const { lifecycle } = setup(5000);
-    hangingRequest(lifecycle); // keeps the drain open while we probe the gate
-    void lifecycle.shutdown({ reason: 'SIGTERM' });
+    const inFlight = hangingRequest(lifecycle); // keeps the drain open while we probe the gate
+    const done = lifecycle.shutdown({ reason: 'SIGTERM' });
     const headers: Record<string, string> = {};
     const res = {
       setHeader: (k: string, v: string) => (headers[k.toLowerCase()] = v),
@@ -144,12 +144,15 @@ describe('ApiLifecycle', () => {
       error: { code: 'SERVICE_UNAVAILABLE', message: 'Server is shutting down' },
     });
     expect(headers).toMatchObject({ 'retry-after': '5', connection: 'close' });
+    // Finish the drain so its 5 s timer does not outlive the test (it kept Jest alive after the run).
+    inFlight.emit('finish');
+    await done;
   });
 
   it('shutdown middleware: every 503 it sends is logged (the gate runs before the request logger)', async () => {
     const { lifecycle } = setup(5000);
-    hangingRequest(lifecycle);
-    void lifecycle.shutdown({ reason: 'SIGTERM' });
+    const inFlight = hangingRequest(lifecycle);
+    const done = lifecycle.shutdown({ reason: 'SIGTERM' });
     const log = { warn: jest.fn() };
     const res = { setHeader: jest.fn(), status: jest.fn().mockReturnThis(), json: jest.fn() };
     const req = { method: 'GET', originalUrl: '/readyz', headers: { 'x-request-id': 'abc' } };
@@ -158,5 +161,7 @@ describe('ApiLifecycle', () => {
       { method: 'GET', url: '/readyz', requestId: 'abc', statusCode: 503 },
       'request rejected: shutting down',
     );
+    inFlight.emit('finish');
+    await done;
   });
 });
