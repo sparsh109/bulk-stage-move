@@ -84,8 +84,8 @@ Each service has its own image (`api/Dockerfile`, `worker/Dockerfile`, `scripts/
 
 **Verified** (BullMQ version, 2026-12-23) with a clean `docker compose down -v --remove-orphans` followed by
 `PG_HOST_PORT=5433 API_HOST_PORT=3100 REDIS_HOST_PORT=6380 docker compose up --build`. Postgres and Redis
-became healthy, `migrate` and `seed` exited 0, `api` (healthy) and `worker` came up, and `test` passed 229/229
-with exit 0, then twice more with `docker compose run --rm test` (about 80 s each, exit 0). Also verified
+became healthy, `migrate` and `seed` exited 0, `api` (healthy) and `worker` came up, and `test` passed 232/232
+with exit 0, then again with `docker compose run --rm test` (76 s, exit 0). Also verified
 against the containers:
 
 - Submit → picked up through the queue 54 ms later → completed; identical resubmit → 202, same `jobId`,
@@ -393,4 +393,4 @@ pipelines** · opportunity deletion · several workers on one job (range splitti
   and versions.
 - The non-Docker tests and the benchmarks in BENCHMARKS.md ran against Homebrew **PostgreSQL 14.19** and
   **Redis 7.2.5** on the host. Compose uses **PostgreSQL 16** and **Redis 7 (alpine)**, where the same suite
-  passes (229/229).
+  passes (232/232).
