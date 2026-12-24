@@ -109,10 +109,22 @@ jobs, and the fencing token handles zombie workers.
 A job moves the opportunities that **existed at submission and match the filter when their chunk is read**.
 Later rows never move; rows edited after their chunk are protected by the version guard. If rows moved *into*
 the filter after submit, the snapshot stops at `MAX_BULK_SIZE` and records `snapshot truncated at cap`.
+"Existed at submission" is implemented as `created_at <= snapshot_cutoff`, and both are transaction *start*
+times (`now()`). So a row whose inserting transaction began before the submit and committed after it is
+included, although the submit could not see it. Through the API an insert is one autocommit statement, so the
+window is that statement's duration; a long importing transaction would widen it.
 
 **Isolation:** one running job per workspace (`uq_one_running_per_ws`); slots = replicas ×
 `WORKER_CONCURRENCY`; separate pools; millisecond row locks per batch, pacing, `lock_timeout` 2 s so bulk backs
 off instead of queueing behind users, `statement_timeout` 10 s < lease 30 s; every query scoped by workspace.
+
+**The hole it still leaves:** all workspaces share one Postgres and one pool of worker slots. The cap is one
+running job *per workspace*, not a budget for the database: six workspaces running jobs are six paced batch
+streams on the same CPU, disk and WAL, and other workspaces are protected only by pacing and the database's
+headroom, not by a hard limit. Measured on one laptop, a 50K job left other-workspace p95 within 0.5 ms of
+baseline, but during the 485K move the same-workspace tail rose (p99 8.0 ms, one request at 577 ms;
+BENCHMARKS.md). Worker slots are shared too: when every slot is busy with long jobs, a new workspace's job
+waits (`queued`) until one ends. A DB-wide write budget (token bucket) and per-tenant slot quotas would close it.
 
 **Fairness under BullMQ.** Delivery is roughly FIFO, so claim order is no longer chosen by a query. What keeps
 it fair is that a blocked message **does not hold a slot**: it costs one claim query and is delayed 5 s, so a
