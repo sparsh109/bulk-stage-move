@@ -107,9 +107,11 @@ export class OpportunityRepository {
   }
 
   /**
-   * SUBMIT-TIME COUNT, bounded: at most `limit` (cap + 1) rows are visited, so the submit request costs
-   * O(cap) index reads at worst and never materialises the set. Same predicates as the snapshot read:
-   * not already in the target stage, the filter, and existing at submission (created_at <= now()).
+   * SUBMIT-TIME COUNT, bounded: stops after `limit` (cap + 1) matches and never materialises the set. The
+   * LIMIT bounds the rows returned, not the rows read: when fewer than `limit` rows match and the filter has
+   * no usable index (status, value range), Postgres reads the whole workspace (~25 ms for 500K rows, warm).
+   * The submit's statement_timeout (SNAPSHOT_COUNT_TIMEOUT_MS) bounds the worst case. Same predicates as the
+   * snapshot read: not already in the target stage, the filter, and created_at <= now() (submit start).
    */
   async countForSnapshot(
     db: Queryable,
