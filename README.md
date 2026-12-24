@@ -268,6 +268,17 @@ answers 202: the job is in Postgres, and the sweep dispatches it within `SWEEP_I
 - While snapshotting, `totalCount` is `matchedAtSubmit`, `snapshottedCount` grows, and `remainingCount` is
   `null`. Once the snapshot is done, `totalCount` is the number of captured items and is final.
 
+**Slow, stuck or failed**, from `health` and the committed fields (every step renews the 30 s lease and sets
+`lastProgressAt`):
+
+| What the user sees | Meaning |
+|---|---|
+| **Slow:** `running`, `lastProgressAt` recent, `itemsPerSecond` low | A worker is committing steps; the counts keep growing, just slowly |
+| **Stuck:** `stalled` | The lease expired: the worker died (no step within `LEASE_SECONDS`, 30 s), or it handed the job back (shutdown, error retry). Resumes automatically when the message is redelivered; `attemptCount` rises |
+| **Stuck:** `queued` for a long time | No free worker slot, or no worker running |
+| **Waiting (not stuck):** `waiting` | Another job of this workspace is running; `blockedByJobId` names it |
+| **Failed:** `failed`, `error` set | Terminal, after `MAX_ATTEMPTS` (5) claims. Already-moved opportunities stay moved; `movedCount` says how many |
+
 **A half-applied job** has `status: processing`. Some opportunities are already in the target stage and
 the rest are in their old stages, and the counts cover committed batches only. Each 500-item batch is
 atomic; the 50K operation as a whole is not. After a crash the job shows `stalled` once the lease expires.
