@@ -179,7 +179,7 @@ proves, and what breaks without it.
 | `worker/…/concurrent-edit` | manual moves after the snapshot are skipped (deterministic) and never overwritten under a real race |
 | `worker/…/overlap` | two overlapping jobs → each record gets exactly one bulk transition |
 | `worker/…/isolation`, `fairness` | one running job per workspace (also under racing claimers); stalled jobs never starved; attempt cap; the claim stamps the workspace as served |
-| `api/…/dispatch`, `shared/…/messaging`, `redis` | submit sends one message after commit, a replay adds none; Redis down → still 202 (the sweep heals); born-completed jobs are not dispatched; dispatcher dedupe, payload validation, timeout, capped reconnect |
+| `api/…/dispatch`, `shared/…/messaging`, `redis` | submit sends one message after commit; a replay dispatches again (no-op while the message exists, re-creates a lost one); Redis down → still 202 (the sweep heals); born-completed jobs are not dispatched; dispatcher dedupe, payload validation, timeout, capped reconnect |
 | `worker/…/processor` | every outcome of a delivered message: unknown or terminal → dropped; blocked or live lease → re-checked later; claimed → runs; attempt cap; error → back-off; shutdown → handed back at once; a blocked workspace never blocks others |
 | `worker/…/sweep` | a lost dispatch is healed; one sweeper per round (advisory lock); reclaims first, then least-recently-served; non-claimable jobs never dispatched |
 | `worker/…/bullmq-recovery` | real worker processes: SIGKILL mid-move and mid-snapshot → redelivered and resumed; SIGTERM → next worker resumes without waiting for the lease; Redis stopped mid-job (0 s and 4 s) → the job completes on attempt 1 and dispatch recovers within 5 s |
@@ -248,8 +248,9 @@ curl -s "$API/bulk-jobs/<jobId>" -H "X-Workspace-Id: $WS"
 
 Submit is O(1) in the job size: it inserts the job row and runs a bounded count (`LIMIT cap + 1`), and the
 worker captures the matching set afterwards (the **snapshot phase**). The 202 body's `totalCount` is the
-count at submit. **After** the transaction commits, the API adds one BullMQ message whose id is the job id
-(a replay adds none). If Redis is down or slow (`DISPATCH_TIMEOUT_MS`), the API logs a warning and still
+count at submit. **After** the transaction commits, the API adds one BullMQ message whose id is the job id.
+A replay dispatches again: a no-op while the message exists, and it re-creates a lost message without waiting
+for the sweep. If Redis is down or slow (`DISPATCH_TIMEOUT_MS`), the API logs a warning and still
 answers 202: the job is in Postgres, and the sweep dispatches it within `SWEEP_INTERVAL_MS`. Example
 `GET /bulk-jobs/:id` response while moving:
 

@@ -42,7 +42,8 @@ Counters change in the same transaction as the items, and `CHECK (moved + skippe
 
 **After commit.** The API adds the message only once the job row is committed (a message for an uncommitted job
 would be dropped as unknown), with `jobId = bulk_job_id`, so a second add for a live message is a no-op. A replay
-adds none. If Redis is down or slow (1 s timeout) the API logs a warning and still answers 202.
+dispatches again: a no-op while the message exists, and it heals a lost message without waiting for the sweep
+(`dispatch.spec`). If Redis is down or slow (1 s timeout) the API logs a warning and still answers 202.
 
 **The processor** claims the delivered job **by id** with the same predicate, lease and fencing token increment
 as v2 (`FOR UPDATE SKIP LOCKED`; `uq_one_running_per_ws` still rejects a second running job). The outcome
