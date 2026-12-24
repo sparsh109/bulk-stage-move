@@ -34,7 +34,12 @@ start with the same fence:
 3. **Move batch:** the next 500 `pending` items get the guarded `UPDATE opportunities` and their transitions in
    one CTE, are marked `moved` / `skipped_conflict`, and the counters move.
 
-Both cursors are committed data: `snapshot_cursor` and `status = 'pending'` (partial index). A kill mid-step
+Both cursors are committed data: `snapshot_cursor` and `status = 'pending'`. **The indexes that make chunking
+cheap:** the snapshot reads `id > cursor ORDER BY id LIMIT 2000`, an index range that starts where the last
+chunk ended. With a stage filter (the usual case) that range is on `ix_opp_ws_stage (workspace_id, stage, id)`;
+without one, on `ix_opp_ws_id (workspace_id, id)` (8 ms and 6–23 ms per chunk on 500K rows, `EXPLAIN ANALYZE`).
+The move phase reads `ix_items_pending (job_id, opportunity_id) WHERE status = 'pending'`, which shrinks as
+items finish, so the next batch is always a short index read (0.7 ms). No OFFSET anywhere. A kill mid-step
 rolls the step back; the resume tests SIGKILL inside chunk 3 and batch 4 and find exactly 2 chunks / 3 batches.
 Counters change in the same transaction as the items, and `CHECK (moved + skipped <= total)` makes drift loud.
 
